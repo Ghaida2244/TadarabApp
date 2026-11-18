@@ -85,6 +85,7 @@ class GenerationFailure implements Exception {
 
   /// Debug detail about the failure; never shown to the student.
   final String message;
+
   /// True only when the Worker could not be reached at all (network or timeout).
   final bool isUnreachable;
 
@@ -95,6 +96,8 @@ class GenerationFailure implements Exception {
 /// Sends a quiz-generation request to the generation Worker and returns
 /// the generated questions.
 class QuizGenerationService {
+  /// Creates the service. The HTTP client, the token source, and the web
+  /// address can be replaced during testing; otherwise the real ones are used.
   QuizGenerationService({
     http.Client? httpClient,
     Future<String?> Function()? idTokenProvider,
@@ -121,10 +124,10 @@ class QuizGenerationService {
         Future.value(null);
   }
 
-  /// Requests up to [count] quiz questions for [materials] at the given
-  /// [difficulties], with an optional [customPrompt]. Set [isRetake] and
-  /// [previousTopics] when generating a fresh set for a retake of an
-  /// earlier attempt. Throws [GenerationFailure] when the request fails.
+  /// Requests quiz questions from the generation service for the selected
+  /// materials and settings. On a retake, it also sends the topics already
+  /// practised to avoid repeating them. Throws a GenerationFailure when the
+  /// request fails.
   Future<GenerationResult> generateQuiz({
     required int count,
     required List<DifficultyLevel> difficulties,
@@ -133,8 +136,8 @@ class QuizGenerationService {
     bool isRetake = false,
     List<String> previousTopics = const [],
   }) async {
+    // Get the student's sign-in token, and stop if they are not signed in.
     final String token;
-    // Check that the student is signed in.
     try {
       final idToken = await _idTokenProvider();
       if (idToken == null) {
@@ -142,43 +145,51 @@ class QuizGenerationService {
       }
       token = idToken;
     } on GenerationFailure {
+      // Pass on the "not signed in" failure unchanged.
       rethrow;
     } catch (_) {
+      // Stop if the token cannot be read.
       throw GenerationFailure('Could not verify sign-in.');
     }
 
+    // Send the generation request to the generation service.
     http.Response response;
-    // Send the generation request to the Worker.
     try {
       response = await _httpClient
           .post(
             _endpoint,
             headers: {
+              // Request headers, including the student's token to verify their identity.
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $token',
             },
             body: jsonEncode({
+              // Session settings chosen by the student.
               'type': 'quiz',
               'count': count,
               'difficulty': difficulties.map((d) => d.toJson()).toList(),
               if (customPrompt != null && customPrompt.trim().isNotEmpty)
                 'customPrompt': customPrompt.trim(),
+              // Study materials and their extracted text.
               'materials': materials.map((m) => m.toJson()).toList(),
+              // Whether this request is a retake.
               'isRetake': isRetake,
+              // Topics already practised, sent only on a retake.
               if (isRetake && previousTopics.isNotEmpty)
                 'previousTopics': previousTopics,
             }),
           )
+          // Stop waiting if the service does not reply within 120 seconds.
           .timeout(const Duration(seconds: 120));
     } catch (_) {
-      // Stop if the Worker cannot be reached.
+      // Stop if the generation service cannot be reached.
       throw GenerationFailure(
         'Could not reach the Worker.',
         isUnreachable: true,
       );
     }
 
-    // Try to read the Worker's reply as JSON.
+    // Try to read the reply as JSON.
     Map<String, dynamic>? body;
     try {
       body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -186,7 +197,7 @@ class QuizGenerationService {
       body = null;
     }
 
-    // Stop if the Worker returns an error; its message is not shown to the student.
+    // Stop if the generation service returns an error.
     if (response.statusCode != 200) {
       throw GenerationFailure(
         'Worker returned ${response.statusCode}.',
@@ -202,6 +213,7 @@ class QuizGenerationService {
         .map((raw) => GeneratedQuizItem.fromJson(raw as Map<String, dynamic>))
         .toList();
 
+    // Return the questions, the service's note, and the covered topics.
     return GenerationResult(
       items: items,
       note: body['note'] as String?,
