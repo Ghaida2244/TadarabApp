@@ -78,12 +78,15 @@ class GenerationResult {
   final List<String> coveredTopics;
 }
 
-/// Represents an error that happened while generating a quiz.
+/// Signals that a generation request failed (network, not signed in, Worker error, or timeout).
+/// Its message is for debugging only and is never shown to the student.
 class GenerationFailure implements Exception {
-  GenerationFailure(this.message);
+  GenerationFailure(this.message, {this.isUnreachable = false});
 
-  /// The error message shown to the student.
+  /// Debug detail about the failure; never shown to the student.
   final String message;
+  /// True only when the Worker could not be reached at all (network or timeout).
+  final bool isUnreachable;
 
   @override
   String toString() => message;
@@ -121,7 +124,7 @@ class QuizGenerationService {
   /// Requests up to [count] quiz questions for [materials] at the given
   /// [difficulties], with an optional [customPrompt]. Set [isRetake] and
   /// [previousTopics] when generating a fresh set for a retake of an
-  /// earlier attempt.
+  /// earlier attempt. Throws [GenerationFailure] when the request fails.
   Future<GenerationResult> generateQuiz({
     required int count,
     required List<DifficultyLevel> difficulties,
@@ -135,13 +138,13 @@ class QuizGenerationService {
     try {
       final idToken = await _idTokenProvider();
       if (idToken == null) {
-        throw GenerationFailure('You need to be signed in to generate a quiz.');
+        throw GenerationFailure('Not signed in.');
       }
       token = idToken;
     } on GenerationFailure {
       rethrow;
     } catch (_) {
-      throw GenerationFailure('Could not verify your sign-in — please try again.');
+      throw GenerationFailure('Could not verify sign-in.');
     }
 
     http.Response response;
@@ -170,7 +173,8 @@ class QuizGenerationService {
     } catch (_) {
       // Stop if the Worker cannot be reached.
       throw GenerationFailure(
-        'Could not reach the quiz generator. Check your connection and try again.',
+        'Could not reach the Worker.',
+        isUnreachable: true,
       );
     }
 
@@ -182,16 +186,15 @@ class QuizGenerationService {
       body = null;
     }
 
-    // Stop if the Worker reports an error.
+    // Stop if the Worker returns an error; its message is not shown to the student.
     if (response.statusCode != 200) {
-      final message = body?['message'] as String?;
       throw GenerationFailure(
-        message ?? 'The quiz generator returned an error (${response.statusCode}). Please try again.',
+        'Worker returned ${response.statusCode}.',
       );
     }
     // Stop if the reply has no usable items.
     if (body == null || body['items'] is! List) {
-      throw GenerationFailure('The quiz generator returned an unexpected response. Please try again.');
+      throw GenerationFailure('Worker returned an unexpected response.');
     }
 
     // Turn each returned item into a quiz question.
