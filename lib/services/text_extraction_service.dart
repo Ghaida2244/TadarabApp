@@ -60,10 +60,12 @@ String _extractPptx(Uint8List bytes) {
     final doc = _tryParseXml(xmlString);
     if (doc == null) continue;
 
+    // Split the slide's text into a title and a body.
     final section = _slideTitleAndBody(doc);
     // Skip a slide that has no text at all.
     if (section.title.isEmpty && section.body.isEmpty) continue;
 
+    // Number the slide and add its tagged text to the result.
     slideNumber++;
     buffer.writeln('[Slide $slideNumber: ${section.title}]');
     if (section.body.isNotEmpty) buffer.writeln(section.body);
@@ -163,6 +165,7 @@ class _SlideSection {
 /// Falls back to the first non-empty line when there is no title shape
 /// with real text on the slide.
 _SlideSection _slideTitleAndBody(XmlDocument slideDoc) {
+  // Find every text shape on the slide.
   final shapes = slideDoc.findAllElements('p:sp').toList();
 
   // Read every shape's text and remember the title placeholder's text.
