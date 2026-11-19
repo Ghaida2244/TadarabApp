@@ -13,14 +13,12 @@ import '../../widgets/status_bar_style.dart';
 import 'performance_summary_screen.dart';
 import 'widgets/quiz_icon_button.dart';
 
-/// One question at a time, in either mode. Three ways to reach this
-/// screen: a real Learning-mode session ([sessionId] — persisted from the
-/// moment it's created, resumable, incremental Firestore writes as she
-/// goes), an Exam-mode draft ([examDraftSession]/[examDraftQuestions] —
-/// held entirely in memory, nothing written to Firestore until the final
-/// Submit; see [QuizSessionService.submitExamSession]), or a Practice Now
-/// round ([practiceQuestions] — ephemeral, Learning-mode UI only, never
-/// saved, never tracked, not even at the end).
+/// Shows one quiz question at a time, in Learning mode, Exam mode, or
+/// Practice. Reached one of three ways: a real Learning-mode session
+/// ([sessionId], saved to Firestore as the student goes), an Exam-mode
+/// draft ([examDraftSession]/[examDraftQuestions], kept only in memory
+/// until Submit), or a Practice Now round ([practiceQuestions], never
+/// saved).
 class QuizPlayScreen extends StatefulWidget {
   const QuizPlayScreen({
     super.key,
@@ -34,11 +32,10 @@ class QuizPlayScreen extends StatefulWidget {
          'Exactly one of sessionId or practiceQuestions must be given',
        );
 
-  /// An Exam session that hasn't been written to Firestore yet — see the
-  /// class doc comment. [session] carries a real, reserved (but unwritten)
-  /// session id; [questions] likewise carry real, reserved question ids —
-  /// both are what [QuizSessionService.submitExamSession] will finally
-  /// write, once, at the end.
+  /// Creates the screen for an Exam session that has not been written to
+  /// Firestore yet. [session] and [questions] already carry real, reserved
+  /// ids; [QuizSessionService.submitExamSession] writes them once, at the
+  /// end.
   const QuizPlayScreen.examDraft({
     super.key,
     required QuizSession session,
@@ -49,25 +46,52 @@ class QuizPlayScreen extends StatefulWidget {
        examDraftSession = session,
        examDraftQuestions = questions;
 
+  /// ID of a real, saved Learning-mode session to resume.
   final String? sessionId;
+
+  /// Questions for an ephemeral Practice Now round.
   final List<Question>? practiceQuestions;
+
+  /// An Exam session held in memory, not yet written to Firestore.
   final QuizSession? examDraftSession;
+
+  /// The draft session's questions, matching [examDraftSession].
   final List<Question>? examDraftQuestions;
+
+  /// Fetches and saves session and question data in Firestore.
   final QuizSessionService service;
 
+  /// True when this screen is showing a Practice Now round.
   bool get isPractice => practiceQuestions != null;
+
+  /// True when this screen is showing an unwritten Exam draft.
   bool get isExamDraft => examDraftSession != null;
 
   @override
   State<QuizPlayScreen> createState() => _QuizPlayScreenState();
 }
 
+/// Holds the loading state and loaded session data, and drives moving
+/// between questions, saving answers, and finishing the session.
 class _QuizPlayScreenState extends State<QuizPlayScreen> {
+  /// The session and questions being loaded, then shown, by [FutureBuilder].
   late Future<_PlayData> _dataFuture;
+
+  /// Index of the question currently shown.
   int _index = 0;
+
+  /// Whether the current question's answer and explanation are shown.
   bool _revealed = false;
+
+  /// The student's picked answer per question index, kept in memory for
+  /// instant UI feedback.
   final Map<int, String> _localAnswers = {};
+
+  /// Learning or Exam mode for the current session.
   Mode _mode = Mode.learning;
+
+  /// True while finishing the session, to disable the button and show a
+  /// spinner.
   bool _finishing = false;
 
   @override
@@ -76,13 +100,13 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     _dataFuture = _load();
   }
 
+  /// Loads the question data for whichever of the three ways this screen
+  /// was opened, and sets the starting mode, question index, and reveal
+  /// state to match.
   Future<_PlayData> _load() async {
     if (widget.isPractice) {
-      // Practice always starts completely fresh — no seeding _localAnswers
-      // from studentAnswer here. The caller (PerformanceSummaryScreen) is
-      // responsible for handing this screen Questions with studentAnswer
-      // already cleared (see Question.asUnanswered()); this branch never
-      // treats a practice question as pre-answered, on purpose.
+      // Practice always starts with no answers given; Question.asUnanswered()
+      // on the caller's side is what clears studentAnswer beforehand.
       final questions = widget.practiceQuestions!;
       _mode = Mode.learning;
       _index = 0;
@@ -91,9 +115,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
 
     if (widget.isExamDraft) {
-      // Nothing to fetch — the draft handed to this screen *is* the only
-      // copy of this session until _finish's single write. See
-      // QuizSessionService.submitExamSession.
+      // The draft handed to this screen is the only copy of this session
+      // until _finish writes it once, so there is nothing to fetch here.
       _mode = Mode.exam;
       _index = 0;
       _revealed = false;
@@ -103,6 +126,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       );
     }
 
+    // Fetch the real session and its questions from Firestore.
     final session = await widget.service.fetchSession(widget.sessionId!);
     final questions = await widget.service.fetchQuestions(widget.sessionId!);
     _mode = session.mode;
@@ -110,6 +134,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       0,
       questions.isEmpty ? 0 : questions.length - 1,
     );
+    // Restore any answers already given in a previous visit.
     for (var i = 0; i < questions.length; i++) {
       if (questions[i].studentAnswer != null) {
         _localAnswers[i] = questions[i].studentAnswer!;
@@ -122,11 +147,13 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     return _PlayData(session: session, questions: questions);
   }
 
+  /// Records the student's chosen answer for the current question.
   Future<void> _pick(_PlayData data, String answer) async {
+    // Stop if the answer is already revealed.
     if (_revealed) return;
+    // Store the answer and refresh the UI.
     setState(() => _localAnswers[_index] = answer);
-    // Practice never persists anything; an Exam draft doesn't persist
-    // anything either, until the single write in _finish.
+    // Save the answer to Firestore for a real session only.
     if (!widget.isPractice && !widget.isExamDraft) {
       await widget.service.submitAnswer(
         sessionId: widget.sessionId!,
@@ -136,19 +163,24 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
   }
 
+  /// Moves to the next question, or reveals the current one first in
+  /// Learning mode.
   Future<void> _advance(_PlayData data) async {
     final isLast = _index >= data.questions.length - 1;
 
+    // In Learning mode, reveal the current question before advancing.
     if (_mode == Mode.learning && !_revealed) {
       setState(() => _revealed = true);
       return;
     }
 
+    // Finish instead of advancing once the last question is reached.
     if (isLast) {
       await _finish(data);
       return;
     }
 
+    // Move to the next question and work out if it should start revealed.
     final nextIndex = _index + 1;
     setState(() {
       _index = nextIndex;
@@ -157,6 +189,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         current: data.questions[nextIndex],
       );
     });
+    // Save the new current-question index for a real session only.
     if (!widget.isPractice && !widget.isExamDraft) {
       await widget.service.setCurrentQuestionIndex(
         sessionId: widget.sessionId!,
@@ -165,10 +198,13 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
   }
 
+  /// Moves back one question (Exam mode's Previous button).
   Future<void> _previous(_PlayData data) async {
+    // Stop if already on the first question.
     if (_index == 0) return;
     final prevIndex = _index - 1;
     setState(() => _index = prevIndex);
+    // Save the new current-question index for a real session only.
     if (!widget.isPractice && !widget.isExamDraft) {
       await widget.service.setCurrentQuestionIndex(
         sessionId: widget.sessionId!,
@@ -177,9 +213,14 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
   }
 
+  /// Ends the quiz: scores Practice locally, submits an Exam draft, or
+  /// completes a real session, then opens the results screen.
   Future<void> _finish(_PlayData data) async {
+    // Show the loading state on the Finish button.
     setState(() => _finishing = true);
     if (widget.isPractice) {
+      // Score Practice locally and go straight to a results screen —
+      // nothing is saved.
       var correct = 0;
       for (var i = 0; i < data.questions.length; i++) {
         if (_localAnswers[i] == data.questions[i].correctAnswer) correct++;
@@ -197,11 +238,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
 
     if (widget.isExamDraft) {
-      // The one and only Firestore write for this whole exam — merge the
-      // local answers into the draft questions, then hand the complete,
-      // already-final picture to submitExamSession. See its doc comment
-      // for why this is the only place an Exam session's id ever touches
-      // Firestore.
+      // Merge the local answers into the draft questions, then submit the
+      // whole session in its one and only Firestore write.
       final answered = [
         for (var i = 0; i < data.questions.length; i++)
           data.questions[i].copyWith(studentAnswer: _localAnswers[i]),
@@ -222,14 +260,9 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       return;
     }
 
-    // Guard against completing an already-completed session a second time.
-    // Shouldn't normally be reachable now that QuizSessionsScreen reloads
-    // correctly on return (see quiz_navigation.dart), but this makes it
-    // impossible regardless of how this screen was reached — e.g. a stale
-    // "in progress" row from before that fix, or any future path that
-    // resumes a session without re-checking its state first. Re-completing
-    // would double-count points (completeSession's totalPoints increment
-    // isn't idempotent) without changing the result shown.
+    // Go straight to the results screen without saving again if the
+    // session was already completed, since completing it twice would
+    // double-count its points.
     if (data.session != null && data.session!.isSessionCompleted) {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
@@ -243,6 +276,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       return;
     }
 
+    // Mark the real session complete, then open the results screen.
     await widget.service.completeSession(widget.sessionId!);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -255,7 +289,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     );
   }
 
+  /// Handles the close button: leaves immediately for Practice, or asks
+  /// via a bottom sheet for a real session.
   Future<void> _askExit(_PlayData data) async {
+    // Leave immediately for Practice, with no prompt.
     if (widget.isPractice) {
       Navigator.of(context).maybePop();
       return;
@@ -274,6 +311,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
   }
 
+  /// Draws the header, the current question and its options, the
+  /// explanation panel when revealed, and the Next/Previous buttons.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -310,10 +349,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
             final current = questions[_index];
             final picked = _localAnswers[_index];
             final hasPick = picked != null;
-            // The X shows for Learning mode and for Practice (always
-            // Learning-styled) — only a real Exam-mode session has none.
-            // _askExit itself branches practice's "exit immediately, no
-            // prompt" from a real session's save-and-leave sheet.
+            // True for Learning mode and for Practice; only a real
+            // Exam-mode session has no close button.
             final canExit = widget.isPractice || _mode == Mode.learning;
             final locked = !widget.isPractice && _mode == Mode.exam;
 
@@ -321,6 +358,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
               top: false,
               child: Column(
                 children: [
+                  // Header: close button, lock badge, mode label, progress dots.
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
                     decoration: const BoxDecoration(color: AppColors.navy),
@@ -414,16 +452,15 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                       ),
                     ),
                   ),
+                  // Question text, answer options, and the explanation panel.
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(22),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // NOTE 10: fontSize 20 / w800 locally — app_typography.dart
-                          // is frozen, so quizQuestion's own 21/w900 stays
-                          // untouched and this overrides just those two
-                          // properties at the call site instead.
+                          // Overrides only size and weight here, since
+                          // quizQuestion's own style is frozen.
                           Text(
                             current.questionText,
                             style: AppTypography.quizQuestion.copyWith(
@@ -454,6 +491,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                       ),
                     ),
                   ),
+                  // Next/Submit button, plus Previous when locked in Exam mode.
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
                     child: Column(
@@ -467,9 +505,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                           height: 54,
                           borderRadius: 16,
                           variant: AppButtonVariant.accent,
-                          // While loading, AppButton already shows its own
-                          // grey disabledShadow — leave shadowColor unset so
-                          // this override doesn't stomp it.
+                          // Leave unset while loading, so AppButton's own
+                          // grey disabled shadow shows instead.
                           shadowColor: _finishing
                               ? null
                               : AppColors.navy.withValues(alpha: 0.10),
@@ -508,13 +545,20 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   }
 }
 
+/// Bundles the session (if any) and its questions, loaded once and then
+/// shown by the screen.
 class _PlayData {
   _PlayData({required this.session, required this.questions});
 
+  /// The session this data belongs to; null for a Practice round.
   final QuizSession? session;
+
+  /// The questions to play through.
   final List<Question> questions;
 }
 
+/// One answer-choice button; picks its own colors depending on whether it
+/// is selected, correct, and revealed.
 class _OptionTile extends StatelessWidget {
   const _OptionTile({
     required this.option,
@@ -525,22 +569,44 @@ class _OptionTile extends StatelessWidget {
     required this.onTap,
   });
 
+  /// This tile's answer text.
   final String option;
+
+  /// This tile's position, used to show its letter (A, B, C…).
   final int index;
+
+  /// Whether the student picked this option.
   final bool selected;
+
+  /// Whether answers are currently shown.
   final bool revealed;
+
+  /// Whether this option is the correct answer.
   final bool isCorrectOption;
+
+  /// Called when the student taps this option.
   final VoidCallback onTap;
 
+  /// Draws this option with colors chosen for its current state.
   @override
   Widget build(BuildContext context) {
+    // Background color, overwritten below once the tile's state is known.
     Color bg = Colors.white;
+    // Border color, overwritten below once the tile's state is known.
     Color border = AppColors.borderDefault;
+    // Answer text color, overwritten below once the tile's state is known.
     Color textColor = AppColors.navy;
+    // Letter-badge background color, overwritten below once the tile's
+    // state is known.
     Color keyBg = AppColors.cardTint;
+    // Letter-badge text color, overwritten below once the tile's state is
+    // known.
     Color keyInk = AppColors.disabledMuted;
+    // Answer text weight, overwritten below once the tile's state is known.
     FontWeight weight = FontWeight.w800;
+    // "CORRECT"/"YOURS" label, set only when revealed.
     String? mark;
+    // Color of the mark label above.
     Color markColor = AppColors.navy;
 
     if (revealed) {
@@ -614,11 +680,15 @@ class _OptionTile extends StatelessWidget {
   }
 }
 
+/// The box shown after a Learning-mode answer: the explanation text and
+/// where in the material it came from.
 class _ExplanationPanel extends StatelessWidget {
   const _ExplanationPanel({required this.question});
 
+  /// The question whose explanation and source location are shown.
   final Question question;
 
+  /// Draws the explanation text and the source-location strip.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -691,6 +761,5 @@ class _ExplanationPanel extends StatelessWidget {
   }
 }
 
-// The leave-confirmation sheet itself now lives in
-// lib/widgets/save_and_leave_sheet.dart, shared with Flashcards' equivalent
-// (see _askExit above) — no local widget needed here anymore.
+// The leave-confirmation sheet lives in lib/widgets/save_and_leave_sheet.dart,
+// shared with Flashcards' equivalent.
