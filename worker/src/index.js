@@ -148,7 +148,7 @@ async function handleGenerate(request, env) {
     claudeRes = await fetch(CLAUDE_API_URL, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json', // Tell Claude that the body is JSON
+        'Content-Type': 'application/json', // Tells Claude that the body is JSON.
         'x-api-key': env.ANTHROPIC_API_KEY, // The Claude API key, read from the Worker's environment.
         'anthropic-version': '2023-06-01', // The version of the Claude API being used.
       },
