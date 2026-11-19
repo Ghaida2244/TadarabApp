@@ -2,82 +2,74 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/student.dart';
 
-/// Strips the time-of-day off [dateTime], in local time, so day comparisons
-/// are midnight-to-midnight rather than a rolling 24-hour window.
+/// Removes the time of day, keeping only the calendar day. This makes day
+/// comparisons calendar-based, not a 24-hour window.
 DateTime dateOnly(DateTime dateTime) =>
     DateTime(dateTime.year, dateTime.month, dateTime.day);
 
-/// Computes the streak that results from a committed study activity on
-/// [activityDate], given the student's current streak state. Pure and
-/// Firestore-free so it's trivially unit-testable.
-///
-/// Rules: the streak is entirely independent of week boundaries and the
-/// points system — it only cares about the gap, in whole local calendar
-/// days, since the last recorded activity.
-/// - No prior activity: this is day 1 of a new streak.
-/// - Same calendar day as the last activity: no change (a second session
-///   the same day doesn't double-count, but doesn't need a minimum count
-///   either — the first one already started/continued the streak).
-/// - Exactly one day later: consecutive — extends the streak by 1.
-/// - Two or more days later: at least one full calendar day passed with
-///   zero activity — the streak is broken and restarts at 1.
+/// Works out the student's new study streak after a study activity
+/// on a given day.
 int computeNextStreak({
   required int currentStreak,
   required DateTime? lastStudyDate,
   required DateTime activityDate,
 }) {
+  // Keep only the calendar day of this activity.
   final today = dateOnly(activityDate);
+  // Start a new streak when there is no earlier activity.
   if (lastStudyDate == null) return 1;
-
+  // Keep only the calendar day of the last activity.
   final last = dateOnly(lastStudyDate);
+  // Count the calendar days between the two activities.
   final gapInDays = today.difference(last).inDays;
-
+  // Keep the streak for another activity on the same day.
   if (gapInDays <= 0) return currentStreak;
+  // Extend the streak for an activity on the next day.
   if (gapInDays == 1) return currentStreak + 1;
+  // Restart the streak after missing one day or more.
   return 1;
 }
 
-/// The streak value that should actually be DISPLAYED as of [now].
-///
-/// [Student.currentStreak] is only ever corrected by [computeNextStreak],
-/// which runs exclusively when a session is next committed — so it can sit
-/// stale at an old value for days after a streak has actually broken, with
-/// nothing to invalidate it until the student studies again. This instead
-/// re-derives the truth reactively, every time it's called: once more than
-/// one full calendar day has passed with no committed activity since
-/// [lastStudyDate], the streak is broken *right now*, not just the next
-/// time [computeNextStreak] happens to run.
+/// Works out the streak to show right now. The stored streak is updated
+/// only when a session is completed, and this check hides a streak that
+/// has already been broken.
 int effectiveStreak({
   required int storedStreak,
   required DateTime? lastStudyDate,
   required DateTime now,
 }) {
+  // Show no streak at all when there is no recorded study date.
   if (lastStudyDate == null) return 0;
   final gapInDays = dateOnly(now).difference(dateOnly(lastStudyDate)).inDays;
+  // Show the stored streak only while it is still within a day of today.
   return gapInDays <= 1 ? storedStreak : 0;
 }
 
-/// Firestore-backed wrapper around [computeNextStreak]. Called once a real
-/// (non-practice) session is actually committed (completed) — see
-/// `QuizSessionService.completeSession`/`.submitExamSession` and
-/// `FlashcardSessionService.completeSession`, its three current callers. Never
-/// touches totalPoints — the streak is fully independent of the points
-/// system.
+/// Saves the result of a committed study session to the student's
+/// streak fields in Firestore. Never changes `totalPoints`.
 class StreakService {
+  /// Creates the service. [firestore] can be replaced during testing;
+  /// the real `FirebaseFirestore.instance` is used when it is not given.
   StreakService({FirebaseFirestore? firestore})
     : _firestoreOverride = firestore;
 
+  /// A test-supplied Firestore instance; null means use the real one.
   final FirebaseFirestore? _firestoreOverride;
 
+  // Returns the test override when given, otherwise the real Firestore.
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
 
+  /// Records a study activity on [activityDate] for the student [uid]:
+  /// computes the new streak and saves it, along with the activity's day.
   Future<void> recordStudyActivity({
     required String uid,
     required DateTime activityDate,
   }) async {
     final docRef = _firestore.collection('users').doc(uid);
+    // Read the student's document to get its current streak state.
     final snapshot = await docRef.get();
+    // Stop if the student document does not exist.
     if (!snapshot.exists) return;
 
     final student = Student.fromFirestore(snapshot);
@@ -87,6 +79,7 @@ class StreakService {
       activityDate: activityDate,
     );
 
+    // Save the new streak count and the activity's calendar day.
     await docRef.update({
       'currentStreak': nextStreak,
       'lastStudyDate': Timestamp.fromDate(dateOnly(activityDate)),
