@@ -7,8 +7,7 @@ import '../models/student.dart';
 DateTime dateOnly(DateTime dateTime) =>
     DateTime(dateTime.year, dateTime.month, dateTime.day);
 
-/// Works out the student's new study streak after a study activity
-/// on a given day.
+/// Works out the student's new study streak after a study activityon a given day.
 int computeNextStreak({
   required int currentStreak,
   required DateTime? lastStudyDate,
@@ -60,18 +59,19 @@ class StreakService {
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
 
-  /// Records a study activity on [activityDate] for the student [uid]:
-  /// computes the new streak and saves it, along with the activity's day.
+  /// Records a study activity for the student: works out the new streak
+  /// and saves it with the activity's day.
   Future<void> recordStudyActivity({
     required String uid,
     required DateTime activityDate,
   }) async {
+    // Read the student's document to get the current streak.
     final docRef = _firestore.collection('users').doc(uid);
-    // Read the student's document to get its current streak state.
     final snapshot = await docRef.get();
     // Stop if the student document does not exist.
     if (!snapshot.exists) return;
 
+    // Work out the new streak from the student's current streak.
     final student = Student.fromFirestore(snapshot);
     final nextStreak = computeNextStreak(
       currentStreak: student.currentStreak,
