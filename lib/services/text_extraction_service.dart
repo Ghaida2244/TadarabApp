@@ -38,7 +38,7 @@ String extractText({required Uint8List bytes, required String type}) {
 
 /// Extracts and tags the text of every slide in a PowerPoint file.
 String _extractPptx(Uint8List bytes) {
-  // Open the file as a zip archive.
+  // Open the PowerPoint file, which is a zip archive of XML files.
   final archive = _decodeZip(bytes);
   // Check that it is really a PowerPoint file.
   if (archive.findFile('ppt/presentation.xml') == null) {
@@ -53,12 +53,14 @@ String _extractPptx(Uint8List bytes) {
   var slideNumber = 0;
   // Read each slide in order and add its tagged text to the result.
   for (final path in slidePaths) {
-    // Read and parse the slide's XML file.
+    // Find the slide's file inside the PowerPoint file.
     final file = archive.findFile(path);
-    if (file == null) continue;
+    if (file == null) continue; // Skip the slide if its file is missing.
+    // Convert the file's content into text.
     final xmlString = utf8.decode(file.content as List<int>);
+     // Read the text as XML to find the slide's title and body.
     final doc = _tryParseXml(xmlString);
-    if (doc == null) continue;
+    if (doc == null) continue; // Skip the slide if its file cannot be read.
 
     // Split the slide's text into a title and a body.
     final section = _slideTitleAndBody(doc);
