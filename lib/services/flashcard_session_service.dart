@@ -18,6 +18,14 @@ import 'streak_service.dart';
 const kFlashcardNoItemsMessage =
     "Your material couldn't support any flashcards. Try adding another material.";
 
+
+/// Shown when a retake can't proceed because at least one of the
+/// session's materials was deleted since it (or its most recent retake)
+/// was created. Quiz uses the same wording
+/// (`kQuizMaterialDeletedMessage` in quiz_session_service.dart).
+const kFlashcardMaterialDeletedMessage =
+    'This session cannot be retaken because its study material was deleted.';
+
 /// A student-safe flashcard-feature failure, thrown instead of a raw
 /// exception from any Firestore write or generation call.
 class FlashcardFailure implements Exception {
