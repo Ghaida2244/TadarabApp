@@ -2,26 +2,30 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Visual state of an [AppTextField]. Callers compute this from their own
-/// validation logic rather than the field inferring it, since "filled" vs
-/// "empty" vs "invalid" means different things on different screens.
+/// The visual state of an [AppTextField]. Callers compute this from
+/// their own validation logic rather than the field inferring it,
+/// since "filled" vs "empty" vs "invalid" means different things on
+/// different screens.
 enum AppFieldState {
-  /// Untouched or empty — grey border, placeholder-colored text/icon.
+  /// Untouched or empty: grey border, placeholder-colored text and icon.
   empty,
 
-  /// Has content and isn't erroring — navy border, navy text/icon.
+  /// Has content and isn't erroring: navy border, navy text and icon.
   filled,
 
-  /// Passed a live check (e.g. Forgot Password's email format) — green.
+  /// Passed a live check, e.g. Forgot Password's email format: green.
   success,
 
-  /// Failed validation — red border/background, paired with [errorText].
+  /// Failed validation: red border and background, paired with
+  /// `AppTextField.errorText`.
   error,
 }
 
-/// The bordered input box used on every auth screen: label above, an icon +
-/// text row, and either helper or error text below.
+/// The bordered input box used on the Login, Create Account and Forgot
+/// Password screens: a label above, an icon and text row, and either
+/// helper or error text below.
 class AppTextField extends StatelessWidget {
+  /// Builds the field.
   const AppTextField({
     super.key,
     required this.label,
@@ -40,34 +44,56 @@ class AppTextField extends StatelessWidget {
     this.borderColorOverride,
   });
 
+  /// The text shown above the field.
   final String label;
+
+  /// The placeholder text inside the field.
   final String hintText;
+
+  /// Drives the field's text.
   final TextEditingController controller;
+
+  /// The icon shown at the field's start.
   final IconData leadingIcon;
+
+  /// Which of the four visual states to show.
   final AppFieldState state;
 
-  /// Shown in red with a warning icon under the field; takes priority over [helperText].
+  /// Shown in red with a warning icon under the field; takes priority
+  /// over [helperText].
   final String? errorText;
 
   /// Shown in grey under the field when there's no [errorText].
   final String? helperText;
 
-  /// e.g. the password show/hide toggle, or a "matched" checkmark.
+  /// An extra widget at the field's end, e.g. the password show/hide
+  /// toggle.
   final Widget? trailing;
+
+  /// Whether to hide the typed text, for a password field.
   final bool obscureText;
+
+  /// The keyboard type to show.
   final TextInputType? keyboardType;
+
+  /// Whether the field accepts input.
   final bool enabled;
+
+  /// Controls the field's focus.
   final FocusNode? focusNode;
+
+  /// Called when the field's text changes.
   final ValueChanged<String>? onChanged;
 
-  /// Overrides just the border color, leaving background/icon color driven
-  /// by [state] as usual — for a case like "this field live-matches
-  /// another field" that needs a green border without the full
-  /// [AppFieldState.success] look (light-green background, green icon).
-  /// Null (the default) leaves [state] in full control, so every existing
-  /// call site is unaffected.
+  /// Overrides just the border color, leaving the background and icon
+  /// color driven by [state] as usual. Used when a field needs a green
+  /// border, e.g. because it live-matches another field, without the
+  /// full [AppFieldState.success] look. Null leaves [state] in full
+  /// control.
   final Color? borderColorOverride;
 
+  /// Returns the field's border color for its current state, or the
+  /// override if given.
   Color get _borderColor {
     if (borderColorOverride != null) return borderColorOverride!;
     if (!enabled) return AppColors.borderDefault;
@@ -83,6 +109,7 @@ class AppTextField extends StatelessWidget {
     }
   }
 
+  /// Returns the field's fill color for its current state.
   Color get _backgroundColor {
     if (!enabled) return AppColors.surfaceMuted;
     switch (state) {
@@ -96,6 +123,7 @@ class AppTextField extends StatelessWidget {
     }
   }
 
+  /// Returns the leading icon's color for its current state.
   Color get _iconColor {
     if (!enabled) return AppColors.textSecondary;
     switch (state) {
@@ -110,6 +138,8 @@ class AppTextField extends StatelessWidget {
     }
   }
 
+  /// Builds the label, the bordered row, and the helper or error text
+  /// below.
   @override
   Widget build(BuildContext context) {
     final bool showError = errorText != null && errorText!.isNotEmpty;
@@ -171,15 +201,18 @@ class AppTextField extends StatelessWidget {
   }
 }
 
-/// The red icon + text row used for field errors — extracted so screens that
-/// need custom layout below a field (e.g. Create Account's password
-/// strength bar sitting between the field and its error) can reuse the
-/// exact same row instead of duplicating its styling.
+/// The red icon and text row used for a field's error message.
+/// Extracted so a screen needing custom layout below a field, such as
+/// Create Account's password strength bar between the field and its
+/// error, can reuse the exact same row.
 class InlineFieldError extends StatelessWidget {
+  /// Builds the row showing [text].
   const InlineFieldError(this.text, {super.key});
 
+  /// The error message to show.
   final String text;
 
+  /// Builds the warning icon and error text row.
   @override
   Widget build(BuildContext context) {
     return Row(
