@@ -8,25 +8,29 @@ import '../../widgets/draggable_overflow_text.dart';
 import '../../widgets/status_bar_style.dart';
 import 'widgets/quiz_icon_button.dart';
 
-/// A mistake paired with its 1-based position in the *full*, unfiltered
-/// question list the session was played in — not its position within the
-/// mistakes list itself. "QUESTION 4" must always mean the 4th question of
-/// the session, even if it's the first (or only) mistake shown here.
+/// A mistake paired with its 1-based position in the full, unfiltered
+/// question list the session was played in, not its position within the
+/// mistakes list itself. "QUESTION 4" always means the 4th question of
+/// the session, even if it is the first or only mistake shown here.
 typedef NumberedQuestion = ({Question question, int number});
 
-/// Exam Mode's post-summary accordion of wrong answers: question, the
-/// student's (red) pick, and — on expand — the correct answer (green) plus
-/// the explanation and source.
+/// Exam mode's accordion list of wrong answers: question, the student's
+/// own pick, and (on expand) the correct answer plus its explanation and
+/// source. Opened only from `performance_summary_screen.dart`'s "Review
+/// mistakes" button, shown for a completed Exam-mode session that has
+/// mistakes.
 class ReviewMistakesScreen extends StatefulWidget {
+  /// Builds the screen for [mistakes] out of [totalQuestions] total.
   const ReviewMistakesScreen({
     super.key,
     required this.mistakes,
     required this.totalQuestions,
   });
 
+  /// The wrong answers to show.
   final List<NumberedQuestion> mistakes;
 
-  /// Total questions in the session these mistakes came from — the count
+  /// Total questions in the session these mistakes came from. The count
   /// label reads "N wrong out of {totalQuestions}", not out of the
   /// mistakes list itself.
   final int totalQuestions;
@@ -35,9 +39,13 @@ class ReviewMistakesScreen extends StatefulWidget {
   State<ReviewMistakesScreen> createState() => _ReviewMistakesScreenState();
 }
 
+/// Tracks which mistake cards are expanded.
 class _ReviewMistakesScreenState extends State<ReviewMistakesScreen> {
+  /// The question IDs of the currently expanded cards.
   final Set<String> _open = {};
 
+  /// Builds the header and the list of mistake cards, or an empty message
+  /// when there are none.
   @override
   Widget build(BuildContext context) {
     final count = widget.mistakes.length;
@@ -129,7 +137,10 @@ class _ReviewMistakesScreenState extends State<ReviewMistakesScreen> {
   }
 }
 
+/// One mistake's card: the question, the student's pick, and (when
+/// [open]) the correct answer, explanation, and source location.
 class _MistakeCard extends StatelessWidget {
+  /// Builds the card for [question], expanded when [open] is true.
   const _MistakeCard({
     required this.number,
     required this.question,
@@ -140,10 +151,18 @@ class _MistakeCard extends StatelessWidget {
   /// This question's 1-based position in the full session, not its
   /// position in the mistakes list.
   final int number;
+
+  /// The missed question.
   final Question question;
+
+  /// Whether the correct answer and explanation are shown.
   final bool open;
+
+  /// Called to expand or collapse the card.
   final VoidCallback onToggle;
 
+  /// Builds the question badge and text, the student's pick, and (when
+  /// [open]) the correct answer, explanation, and source strip.
   @override
   Widget build(BuildContext context) {
     final chose = question.studentAnswer == null
