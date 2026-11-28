@@ -9,43 +9,50 @@ import 'screens/quiz/quiz_navigation.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
+/// The app's entry point. Starts the app with [TadarabApp].
 void main() {
   runApp(const TadarabApp());
 }
 
-/// Root widget. Initializes Firebase before showing any real UI, since every
-/// screen from Phase B onward depends on Auth/Firestore/Storage being ready.
+/// The root widget. Builds `MaterialApp` with `_FirebaseBootstrap` as its
+/// home, so no screen that depends on Auth, Firestore, or Storage runs
+/// before Firebase has finished initializing.
 class TadarabApp extends StatelessWidget {
+  /// Builds the app.
   const TadarabApp({super.key});
 
+  /// Builds `MaterialApp` with the app's theme, route observer, and
+  /// [_FirebaseBootstrap] as the home screen.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Tadarab',
       theme: AppTheme.themeData,
-      // quizSessionsRouteObserver: lets QuizSessionsScreen reload reliably
-      // when the student returns to it, regardless of how many push/
-      // pushReplacement steps happened in the quiz flow above it — see
-      // lib/screens/quiz/quiz_navigation.dart for why this replaced a
-      // simpler .then()-based approach.
+      // Lets the Quiz Sessions screen reload reliably when the student
+      // returns to it, regardless of how many navigation steps happened
+      // in the quiz flow above it.
       navigatorObservers: [quizSessionsRouteObserver],
       home: const _FirebaseBootstrap(),
     );
   }
 }
 
-/// Waits on [Firebase.initializeApp] and shows a retry option on failure,
-/// per the NFR that no network/API call may fail silently or freeze the UI.
+/// Waits for Firebase to initialize and shows a retry option on
+/// failure, rather than a frozen or silently broken screen.
 class _FirebaseBootstrap extends StatefulWidget {
+  /// Builds the bootstrap screen.
   const _FirebaseBootstrap();
 
   @override
   State<_FirebaseBootstrap> createState() => _FirebaseBootstrapState();
 }
 
+/// Holds [_FirebaseBootstrap]'s Firebase initialization future.
 class _FirebaseBootstrapState extends State<_FirebaseBootstrap> {
+  /// The in-progress or completed Firebase initialization.
   late Future<FirebaseApp> _initialization;
 
+  /// Starts initializing Firebase when this widget is created.
   @override
   void initState() {
     super.initState();
@@ -54,6 +61,7 @@ class _FirebaseBootstrapState extends State<_FirebaseBootstrap> {
     );
   }
 
+  /// Restarts Firebase initialization after a failure.
   void _retry() {
     setState(() {
       _initialization = Firebase.initializeApp(
@@ -62,6 +70,8 @@ class _FirebaseBootstrapState extends State<_FirebaseBootstrap> {
     });
   }
 
+  /// Shows a spinner while initializing, a retry screen on failure, or
+  /// [_AuthGate] once ready.
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<FirebaseApp>(
@@ -98,10 +108,13 @@ class _FirebaseBootstrapState extends State<_FirebaseBootstrap> {
   }
 }
 
-/// Routes between signed-out (the auth flow) and signed-in.
+/// Routes between the signed-out auth flow and the signed-in app.
 class _AuthGate extends StatelessWidget {
+  /// Builds the gate.
   const _AuthGate();
 
+  /// Shows a spinner while the sign-in state loads, then
+  /// [WelcomeScreen] if signed out or [HomeScreen] if signed in.
   @override
   Widget build(BuildContext context) {
     final authService = AuthService();
