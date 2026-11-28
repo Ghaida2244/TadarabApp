@@ -33,10 +33,9 @@ import 'widgets/quiz_icon_button.dart';
 /// sync.
 const _kButtonSideInset = 9.0;
 
-/// Height of the button area's AppButton(s) — Resume, or Results/Retake —
-/// taller than AppButton's usual compact height used elsewhere. Mirrors
-/// flashcard_sessions_screen.dart's identical constant — keep both in
-/// sync.
+/// Height of the button area's AppButton(s) — Resume, or Results/Retake.
+/// Mirrors flashcard_sessions_screen.dart's identical constant — keep
+/// both in sync.
 const _kButtonHeight = 46.0;
 
 /// materialId -> title lookup for [session]'s own materials, comma-joined —
