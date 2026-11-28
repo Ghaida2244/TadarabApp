@@ -11,10 +11,13 @@ import '../widgets/progress_pips.dart';
 import '../widgets/save_and_leave_sheet.dart';
 import 'flashcard_performance_summary_screen.dart';
 
-/// Screen 3: studying a deck card by card, rating each as known/needs
-/// review. Also used to resume an in-progress session and to study a fresh
-/// Retake — both just supply different initial values.
+/// Studies a deck card by card, rating each as known or needs review.
+/// Also used to resume an in-progress session and to study a fresh
+/// Retake — both just supply different initial values. Opened from
+/// `home_screen.dart`, `flashcard_setup_screen.dart`, and
+/// `flashcard_sessions_screen.dart`.
 class FlashcardFlipDeckScreen extends StatefulWidget {
+  /// Builds the screen for the deck and starting position given.
   const FlashcardFlipDeckScreen({
     super.key,
     required this.uid,
@@ -27,12 +30,25 @@ class FlashcardFlipDeckScreen extends StatefulWidget {
     this.service,
   });
 
+  /// The signed-in student's ID.
   final String uid;
+
+  /// The session's course.
   final String courseId;
+
+  /// The session being studied.
   final String sessionId;
+
+  /// The deck's cards, in the order to study them.
   final List<Flashcard> initialFlashcards;
+
+  /// The card to open on, for resuming.
   final int initialIndex;
+
+  /// The known-count to resume from.
   final int initialKnownCount;
+
+  /// The needs-review-count to resume from.
   final int initialNeedsReviewCount;
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -43,22 +59,42 @@ class FlashcardFlipDeckScreen extends StatefulWidget {
       _FlashcardFlipDeckScreenState();
 }
 
+/// Holds [FlashcardFlipDeckScreen]'s deck, running counts, and flip state.
 class _FlashcardFlipDeckScreenState extends State<FlashcardFlipDeckScreen> {
+  /// The service actually used, resolved once from [FlashcardFlipDeckScreen.service]
+  /// or built fresh for this course.
   late final FlashcardSessionService _service =
       widget.service ??
       FlashcardSessionService(uid: widget.uid, courseId: widget.courseId);
 
+  /// The deck's current cards, updated as each is rated.
   late List<Flashcard> _flashcards = widget.initialFlashcards;
+
+  /// The card currently shown.
   late int _currentIndex = widget.initialIndex;
+
+  /// The running known tally.
   late int _knownCount = widget.initialKnownCount;
+
+  /// The running needs-review tally.
   late int _needsReviewCount = widget.initialNeedsReviewCount;
+
+  /// Whether the current card's back face is showing.
   bool _flipped = false;
 
+  /// How many cards are in the deck.
   int get _total => _flashcards.length;
+
+  /// Whether the current card is the last one.
   bool get _isLastCard => _currentIndex == _total - 1;
 
+  /// Toggles whether the current card shows its back.
   void _flip() => setState(() => _flipped = !_flipped);
 
+  /// Records [status] for the current card and advances to the next one.
+  /// On the last card this completes the session and opens the
+  /// Performance Summary; otherwise it saves the in-progress rating so
+  /// the session can be resumed later.
   Future<void> _rate(ReviewStatus status) async {
     final flashcard = _flashcards[_currentIndex];
     final newKnownCount =
@@ -120,6 +156,8 @@ class _FlashcardFlipDeckScreenState extends State<FlashcardFlipDeckScreen> {
     }
   }
 
+  /// Opens the "Leave this session?" sheet, showing how many cards have
+  /// been rated so far.
   void _openSaveAndLeave() {
     showSaveAndLeaveSheet(
       context,
@@ -129,6 +167,8 @@ class _FlashcardFlipDeckScreenState extends State<FlashcardFlipDeckScreen> {
     );
   }
 
+  /// Builds the header, the flip card, and (once flipped) the two
+  /// verdict buttons.
   @override
   Widget build(BuildContext context) {
     final flashcard = _flashcards[_currentIndex];
@@ -136,8 +176,8 @@ class _FlashcardFlipDeckScreenState extends State<FlashcardFlipDeckScreen> {
       backgroundColor: AppColors.background,
       body: Column(
         children: [
-          // Flat navy header (no bottom radius) — per the design handoff,
-          // distinct from Sessions/Setup's rounded-bottom navy headers.
+          // The header has no bottom radius, unlike Sessions/Setup's
+          // rounded-bottom navy headers.
           Container(
             padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
             color: AppColors.navy,
@@ -237,13 +277,11 @@ class _FlashcardFlipDeckScreenState extends State<FlashcardFlipDeckScreen> {
   }
 }
 
-/// A hard-coded-color pressable button matching the design handoff's verdict
-/// buttons exactly. Not built on the shared [AppButton] widget: neither a
-/// solid-green fill (`I know it`) nor a white/red-outlined fill with red ink
-/// (`Need review`) is reachable through AppButton's public API (no
-/// background-color or text-color override exists), and this pass
-/// intentionally does not edit that shared, possibly-in-use file.
+/// A hard-coded-color pressable button for the "I know it"/"Need review"
+/// verdicts. Not built on the shared `AppButton`, whose variants have no
+/// solid-green fill (needed for "I know it").
 class _VerdictButton extends StatefulWidget {
+  /// Builds the button with its fixed label, icon, and colors.
   const _VerdictButton({
     required this.label,
     required this.icon,
@@ -254,21 +292,38 @@ class _VerdictButton extends StatefulWidget {
     this.borderColor,
   });
 
+  /// The button's text.
   final String label;
+
+  /// The button's icon.
   final IconData icon;
+
+  /// The button's fill color.
   final Color background;
+
+  /// The icon and text color.
   final Color ink;
+
+  /// The button's drop-shadow color.
   final Color shadowColor;
+
+  /// The button's border color, or null for no border.
   final Color? borderColor;
+
+  /// Called when the button is tapped.
   final VoidCallback onTap;
 
   @override
   State<_VerdictButton> createState() => _VerdictButtonState();
 }
 
+/// Tracks whether [_VerdictButton] is currently held down, for its
+/// press-down animation.
 class _VerdictButtonState extends State<_VerdictButton> {
+  /// Whether the button is currently held down.
   bool _pressed = false;
 
+  /// Builds the pressable button, nudging it down slightly while held.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(

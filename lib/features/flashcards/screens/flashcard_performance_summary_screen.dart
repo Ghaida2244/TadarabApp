@@ -9,13 +9,14 @@ import '../../../widgets/app_button.dart';
 import '../flashcard_navigation.dart';
 import 'flashcard_review_pass_screen.dart';
 
-/// Screen 5: shown after finishing a deck (or a Retake). Reachable either
-/// from completing a deck (pushReplacement over the Flip Deck) or from
-/// "View performance summary" on the Sessions list — in both cases this
-/// screen sits directly on top of the Sessions list in the nav stack.
-/// Retake intentionally lives only on the Sessions list, not duplicated
-/// here.
+/// Shown after finishing a deck or a Retake. Reached either from
+/// completing a deck (replacing the Flip Deck) or from "View performance
+/// summary" on the Sessions list. When the deck was resumed from Home,
+/// no Sessions screen is in the navigation stack, so this screen sits on
+/// top of Home instead. Retake lives only on the Sessions list, not
+/// duplicated here.
 class FlashcardPerformanceSummaryScreen extends StatelessWidget {
+  /// Builds the screen for the session's final tallies.
   const FlashcardPerformanceSummaryScreen({
     super.key,
     required this.uid,
@@ -27,21 +28,36 @@ class FlashcardPerformanceSummaryScreen extends StatelessWidget {
     this.service,
   });
 
+  /// The signed-in student's ID.
   final String uid;
+
+  /// The session's course.
   final String courseId;
+
+  /// The finished session.
   final String sessionId;
+
+  /// The session's final known tally.
   final int knownCount;
+
+  /// The session's final needs-review tally.
   final int needsReviewCount;
+
+  /// Points earned for this session.
   final int earnedPoints;
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
   final FlashcardSessionService? service;
 
+  /// How many cards were reviewed in total.
   int get _total => knownCount + needsReviewCount;
 
+  /// Returns the test double if given, otherwise a real service for this course.
   FlashcardSessionService _serviceFor(BuildContext context) =>
       service ?? FlashcardSessionService(uid: uid, courseId: courseId);
 
+  /// Fetches the session's cards, keeps only the needs-review ones,
+  /// shuffles them, and opens the Review Pass screen.
   Future<void> _reviewNow(BuildContext context) async {
     final flashcardService = _serviceFor(context);
     final flashcards = await flashcardService.fetchFlashcards(sessionId);
@@ -51,10 +67,10 @@ class FlashcardPerformanceSummaryScreen extends StatelessWidget {
     if (!context.mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
-        // Shuffled fresh every time this is opened — a review pass
-        // shouldn't always present the same cards in the same stored
-        // order. FlashcardReviewPassScreen itself stays read-only/zero-
-        // write; only the order handed to it differs.
+        // Shuffled fresh on every open, so a review pass does not
+        // always show the same cards in the same order. The Review
+        // Pass screen itself makes no writes; only the order given to
+        // it differs.
         builder: (_) => FlashcardReviewPassScreen(
           flashcards: shuffleFlashcardsForReview(needsReview),
         ),
@@ -62,16 +78,14 @@ class FlashcardPerformanceSummaryScreen extends StatelessWidget {
     );
   }
 
-  // Was a plain Navigator.pop() ("Back to course") — unreliable, since
-  // this screen is reachable both via the Sessions list (pop lands there,
-  // fine) AND via Resume from Home (pop lands on Home instead, never on
-  // the course page either way). popToFlashcardSessions deterministically
-  // reaches the Sessions list regardless of entry path, mirroring Quiz's
-  // own popToQuizSessions.
+  /// Pops back to the Sessions list when it is in the navigation stack,
+  /// otherwise to the first route (see `popToFlashcardSessions`).
   void _backToSessions(BuildContext context) {
     popToFlashcardSessions(context);
   }
 
+  /// Builds the header, the known/needs-review stat cards, the tier
+  /// message card, the points-earned strip, and the action buttons.
   @override
   Widget build(BuildContext context) {
     final tier = performanceTierFor(numerator: knownCount, denominator: _total);
@@ -208,11 +222,10 @@ class FlashcardPerformanceSummaryScreen extends StatelessWidget {
               ),
             ),
           ),
-          // Fixed at the bottom, outside the scrollable content above —
-          // anchored to the screen's actual bottom regardless of how
-          // short that content is, same pattern as Quiz's own Performance
-          // Summary screen. SafeArea(top: false) since the header above
-          // already handles the top inset itself.
+          // Kept outside the scrollable content above, so the buttons
+          // stay anchored to the screen's actual bottom no matter how
+          // short that content is. Only the bottom inset is handled
+          // here, since the header above already covers the top one.
           SafeArea(
             top: false,
             child: Padding(
@@ -246,7 +259,9 @@ class FlashcardPerformanceSummaryScreen extends StatelessWidget {
   }
 }
 
+/// One performance tier's icon and colors, for [_tierInfoFor].
 class _TierInfo {
+  /// Builds the tier's look.
   const _TierInfo({
     required this.icon,
     required this.background,
@@ -254,20 +269,22 @@ class _TierInfo {
     required this.ink,
   });
 
+  /// The tier's icon.
   final IconData icon;
+
+  /// The tier message card's background color.
   final Color background;
+
+  /// The tier message card's drop-shadow color.
   final Color shadow;
+
+  /// The icon and text color.
   final Color ink;
 }
 
-/// Tier message copy now comes from the shared `performanceTierMessage`
-/// (NOTE 6) — identical wording to Quiz's own Performance Summary screen.
-/// Tier background/shadow/ink colors below are still sourced from the
-/// handoff (`moodBg`/`moodShadow`/`moodInk` in `Tadarab Phase 2b -
-/// Flashcards.dc.html`) and kept exactly as before — note its "developing"
-/// (now "nice") tier is actually a light navy/lavender tint (`#EEF0FF` +
-/// navy ink), not purple; see the conversation notes for why this differs
-/// from this screen's previous (invented, not handoff-sourced) purple.
+/// Returns [tier]'s icon and colors. The message text itself comes from
+/// the shared `performanceTierMessage`, so it reads identically to
+/// Quiz's own Performance Summary screen.
 _TierInfo _tierInfoFor(PerformanceTier tier) {
   switch (tier) {
     case PerformanceTier.excellent:
@@ -294,7 +311,9 @@ _TierInfo _tierInfoFor(PerformanceTier tier) {
   }
 }
 
+/// One stat tile on the summary screen (known count or needs-review count).
 class _StatCard extends StatelessWidget {
+  /// Builds the tile with its icon, label, and value.
   const _StatCard({
     required this.icon,
     required this.iconColor,
@@ -304,13 +323,25 @@ class _StatCard extends StatelessWidget {
     required this.valueColor,
   });
 
+  /// The tile's icon.
   final IconData icon;
+
+  /// The icon's color.
   final Color iconColor;
+
+  /// The icon's circular background color.
   final Color iconBg;
+
+  /// The tile's label text.
   final String label;
+
+  /// The tile's number, already formatted as text.
   final String value;
+
+  /// The number's text color.
   final Color valueColor;
 
+  /// Builds the icon, the number, and the label.
   @override
   Widget build(BuildContext context) {
     return Container(
