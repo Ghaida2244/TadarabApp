@@ -28,24 +28,23 @@ import 'widgets/quiz_icon_button.dart';
 /// Extra horizontal inset added around the card's button area (Resume, or
 /// the Results/Retake row) on top of the card's own 15dp content padding —
 /// placing the buttons at 15 + _kButtonSideInset dp from the card's left/
-/// right edges, narrower than the card's full content width. Mirrors
-/// flashcard_sessions_screen.dart's identical constant — keep both in
+/// right edges, narrower than the card's full content width. Matches
+/// `flashcard_sessions_screen.dart`'s identical constant — keep both in
 /// sync.
 const _kButtonSideInset = 9.0;
 
 /// Height of the button area's AppButton(s) — Resume, or Results/Retake.
-/// Mirrors flashcard_sessions_screen.dart's identical constant — keep
+/// Matches `flashcard_sessions_screen.dart`'s identical constant — keep
 /// both in sync.
 const _kButtonHeight = 46.0;
 
-/// materialId -> title lookup for [session]'s own materials, comma-joined —
-/// "Material removed" if at least one no longer exists (all or only some),
-/// or null if [materialTitles] itself is null (the course's materials
-/// failed to load, so there's nothing reliable to check against — the
-/// caller shows no label at all rather than guessing). Shared by
-/// [_SessionCard] and the focus view's header subtitle, and uses the same
-/// [sessionHasDeletedMaterial] check [QuizSessionService.retakeSession]
-/// uses, so the label and Retake always agree.
+/// Returns [session]'s material titles, comma-joined, or "Material
+/// removed" if at least one no longer exists, or null if
+/// [materialTitles] itself is null (the course's materials failed to
+/// load, so the caller shows no label at all rather than guessing).
+/// Shared by [_SessionCard] and the focus view's header subtitle. Uses
+/// the same `sessionHasDeletedMaterial` check `QuizSessionService
+/// .retakeSession` uses, so this label and Retake always agree.
 String? materialsLabelFor(
   QuizSession session,
   Map<String, String>? materialTitles,
@@ -64,11 +63,13 @@ String? materialsLabelFor(
   return titles.join(', ');
 }
 
-/// The Quiz sessions list for one course — empty state, or sessions grouped
-/// IN PROGRESS above COMPLETED. Entry point into the whole Quiz feature
-/// from Home's course picker. [service] is required (not defaulted) so the
-/// caller decides real vs. fake — same pattern as [HomeScreen]/[HomeDataService].
+/// Lists every quiz session for one course, split into "IN PROGRESS" and
+/// "COMPLETED" sections. Opened from `course_detail_screen.dart` and
+/// `home_screen.dart`. [service] is required, with no default, so each
+/// caller must decide which one to pass rather than silently getting a
+/// real Firebase-backed one.
 class QuizSessionsScreen extends StatefulWidget {
+  /// Builds the screen for one course's sessions.
   const QuizSessionsScreen({
     super.key,
     required this.courseId,
@@ -77,51 +78,65 @@ class QuizSessionsScreen extends StatefulWidget {
     this.onBackToCourse,
   });
 
+  /// The course whose sessions are listed.
   final String courseId;
+
+  /// The course's display name, passed through to the Setup screen.
   final String courseName;
+
+  /// Called when the back button is tapped, or null to just pop.
   final VoidCallback? onBackToCourse;
+
+  /// The service used for every Firestore and generation call.
   final QuizSessionService service;
 
   @override
   State<QuizSessionsScreen> createState() => _QuizSessionsScreenState();
 }
 
+/// Holds [QuizSessionsScreen]'s loaded sessions, in-flight retakes, and
+/// which stack's focus view is open.
 class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     with RouteAware {
+  /// The course's sessions, fetched once and reassigned by [_reload].
   late Future<List<QuizSession>> _sessionsFuture;
-  // For the materials badge on each card (design's navy-bordered, scrollable
-  // pill listing which material(s) a session was generated from) — a
-  // materialId -> title lookup, fetched once alongside the sessions. Null
-  // means the fetch itself failed, not "no materials" — see
-  // _loadMaterialTitles and materialsLabelFor.
+
+  /// A materialId-to-title lookup of the course's current materials, for
+  /// the materials badge on each card. Fetched once, best-effort; null
+  /// means the fetch itself failed, not "no materials" — see
+  /// [_loadMaterialTitles] and [materialsLabelFor].
   late Future<Map<String, String>?> _materialTitlesFuture;
 
-  // Per-session, not one screen-wide flag — mirrors Flashcards'
-  // FlashcardSessionsScreen, so retaking one session doesn't freeze every
-  // other row's button while generation is in flight.
+  /// Sessions whose retake is currently in flight. Tracked per session
+  /// rather than as one screen-wide flag, so retaking one session does
+  /// not disable every other row's button while the generation service
+  /// call (up to 120s) is in flight.
   final Set<String> _retakingSessionIds = {};
 
-  // The session currently being retaken, kept only for the full-screen
-  // loading overlay's fixed line (its settings) — set the moment a retake
-  // starts, cleared once it finishes or fails.
+  /// The session currently being retaken, kept only to build the
+  /// full-screen loading overlay's fixed line from its settings. Set the
+  /// moment a retake starts, cleared once it finishes or fails.
   QuizSession? _retakingSource;
 
-  // Which stack's focus view is open, if any — identified by section +
-  // rootSessionId (see _keyFor) rather than holding the SessionStack
-  // object itself, since a fresh one is rebuilt from the latest data on
-  // every build(); re-resolving by this key lets the focus view track
-  // deletes/retakes to the same group across reloads, and lets build()
-  // detect when the group has shrunk to a single attempt (see
-  // _confirmDelete) and close it automatically.
+  /// The open stack's key (see [_keyFor]), or null if no stack's focus
+  /// view is open. Identifies a stack by section and root session ID
+  /// rather than by holding the `SessionStack` object itself, since a
+  /// fresh one is rebuilt from the latest data on every build. This lets
+  /// the focus view keep tracking the same group across reloads, and
+  /// lets build() detect when the group has shrunk to a single attempt
+  /// (see [_confirmDelete]) and close it automatically.
   String? _openStackKey;
 
+  /// Returns the key identifying [group]'s stack, for [_openStackKey].
   String _keyFor(SessionStack<QuizSession> group) =>
       '${group.isCompleted}:${group.top.rootSessionId}';
 
+  /// Opens [group]'s focus view.
   void _openStack(SessionStack<QuizSession> group) {
     setState(() => _openStackKey = _keyFor(group));
   }
 
+  /// Closes whichever stack's focus view is open, if any.
   void _closeStack() {
     if (_openStackKey == null) return;
     setState(() => _openStackKey = null);
@@ -150,22 +165,19 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
   }
 
   /// RouteAware: fires when a route pushed above this one is popped and
-  /// this screen becomes visible again — see quiz_navigation.dart for why
-  /// this (not a `.then()` on the original push) is what actually reloads
-  /// at the right time.
+  /// this screen becomes visible again. See `quiz_navigation.dart` for
+  /// why this, not a `.then()` on the original push, is what reliably
+  /// reloads at the right time.
   @override
   void didPopNext() => _reload();
 
+  /// Fetches the course's current materials as a materialId-to-title
+  /// map. Best-effort: a failure here would otherwise go unhandled,
+  /// since this Future's only consumer (build, below) is nested inside
+  /// `_sessionsFuture`'s own FutureBuilder and never builds at all on
+  /// its error or empty branches. Returns null on failure, not an empty
+  /// map, since [materialsLabelFor] treats those two cases differently.
   Future<Map<String, String>?> _loadMaterialTitles() async {
-    // Best-effort, not a hard dependency: this only feeds the materials
-    // badge on each session card. It matters because this Future's only
-    // consumer (build(), below) is nested inside _sessionsFuture's own
-    // FutureBuilder and never gets built at all on _sessionsFuture's
-    // error/empty branches — so if fetchMaterials also failed there, that
-    // failure would otherwise go completely unhandled (nothing ever
-    // attaches to this Future) instead of just showing unlabeled badges.
-    // Returns null on failure, not an empty map — materialsLabelFor treats
-    // those two cases differently (show nothing vs. "Material removed").
     try {
       final materials = await widget.service.fetchMaterials(widget.courseId);
       return {for (final m in materials) m.materialId: m.title};
@@ -174,6 +186,8 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     }
   }
 
+  /// Re-fetches the sessions and the material titles, for the error
+  /// state's Retry button and for a route-aware reload.
   void _reload() {
     if (!mounted) return;
     setState(() {
@@ -182,10 +196,10 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     });
   }
 
-  /// [closeFocusIfGroupShrinks]: when this delete happens from inside an
-  /// open focus view, re-checks that group after the delete and closes the
-  /// view (back to a plain card) if it's down to a single attempt — see
-  /// CLAUDE.md's Retake Stacks point 4.
+  /// Opens the delete confirmation for [session], deleting it on
+  /// confirm. When [closeFocusIfGroupShrinks] is true (deleting from
+  /// inside an open focus view), re-checks that group after the delete
+  /// and closes the focus view if it is down to a single attempt.
   Future<void> _confirmDelete(
     QuizSession session, {
     bool closeFocusIfGroupShrinks = false,
@@ -214,6 +228,7 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     });
   }
 
+  /// Opens the Setup screen to start a fresh generation.
   void _openSetup() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -226,6 +241,7 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     );
   }
 
+  /// Opens [session] in the Play screen at its saved position.
   void _resume(QuizSession session) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -237,11 +253,11 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     );
   }
 
+  /// Opens the Performance Summary for a completed [session]. No
+  /// explicit reload-on-return here: `didPopNext` above already covers
+  /// every way back to this screen, so this is a plain fire-and-forget
+  /// push.
   void _viewSummary(QuizSession session) {
-    // No explicit reload-on-return here: didPopNext (RouteAware, above)
-    // covers this uniformly for every way back to this screen, so every
-    // navigation method in this class follows the same fire-and-forget
-    // push — one reload mechanism, not two racing/duplicating ones.
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PerformanceSummaryScreen(
@@ -252,8 +268,13 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     );
   }
 
+  /// Generates a new session from [session]'s own settings. Opens an
+  /// Exam retake as an in-memory draft to play, or reloads and resumes a
+  /// Learning retake that is already saved. Shows a snackbar for a note
+  /// or shortfall from generation, or an error snackbar on failure.
   Future<void> _retake(QuizSession session) async {
-    // Already retaking this session (double tap) — ignore, don't re-enter.
+    // Already retaking this session: ignore a second tap instead of
+    // starting a duplicate retake.
     if (_retakingSessionIds.contains(session.sessionId)) return;
     setState(() {
       _retakingSessionIds.add(session.sessionId);
@@ -268,6 +289,9 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
         _retakingSource = null;
       });
 
+      // Shows the generation service's own note, or a generated shortfall
+      // message when fewer questions came back than requested and no
+      // note was sent.
       final message =
           result.note ??
           (result.gotFewerThanRequested
@@ -280,12 +304,11 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
       }
 
       if (result.session.mode == Mode.exam) {
-        // Nothing was written to Firestore for this retake yet — see
-        // QuizSessionService.retakeSession's Exam branch — so there's
-        // nothing to reload here; the previous completed attempt is
-        // still exactly what's stored, until this retake's own final
-        // Submit. Plays from the in-memory draft, same as a brand-new
-        // Exam session.
+        // `QuizSessionService.retakeSession` writes nothing to Firestore
+        // for an Exam retake, so there is nothing to reload here; the
+        // stored session is still the previous completed attempt until
+        // this retake's own final Submit. Plays from the in-memory
+        // draft, same as a brand-new Exam session.
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => QuizPlayScreen.examDraft(
@@ -300,6 +323,7 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
       _reload();
       _resume(result.session);
     } on NoQuestionsGeneratedException catch (e) {
+      // The material could not support any questions.
       if (!mounted) return;
       setState(() {
         _retakingSessionIds.remove(session.sessionId);
@@ -309,6 +333,7 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
         SnackBar(content: Text(e.note ?? kQuizNoItemsMessage)),
       );
     } on SessionMaterialDeletedException {
+      // One of this session's materials no longer exists.
       if (!mounted) return;
       setState(() {
         _retakingSessionIds.remove(session.sessionId);
@@ -318,6 +343,7 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
         const SnackBar(content: Text(kQuizMaterialDeletedMessage)),
       );
     } on CoursesFailure catch (e) {
+      // A specific, already student-facing message from the service.
       if (!mounted) return;
       setState(() {
         _retakingSessionIds.remove(session.sessionId);
@@ -327,6 +353,8 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
         SnackBar(content: Text(e.message)),
       );
     } on GenerationFailure catch (e) {
+      // The generation service could not be reached, or failed in some
+      // other way.
       if (!mounted) return;
       setState(() {
         _retakingSessionIds.remove(session.sessionId);
@@ -340,6 +368,7 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
         ),
       );
     } catch (_) {
+      // Any other failure.
       if (!mounted) return;
       setState(() {
         _retakingSessionIds.remove(session.sessionId);
@@ -351,11 +380,16 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     }
   }
 
+  /// Builds the header/list/Start-new-quiz body, the open stack's focus
+  /// view if any, and the retake loading overlay if a retake is in
+  /// flight.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: statusBarStyleFor(AppColors.navy),
       child: PopScope(
+        // Closes the open focus view on back instead of leaving the
+        // screen, while one is open.
         canPop: _openStackKey == null,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
@@ -386,12 +420,10 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     );
   }
 
-  /// Resolves the currently-open stack (if any) from the latest loaded
-  /// sessions and renders its [SessionStackFocusView]. A plain
-  /// [SizedBox.shrink] when nothing's open, or when the key no longer
-  /// matches a real stack (e.g. deleted down to one attempt elsewhere —
-  /// see _confirmDelete, which already clears [_openStackKey] itself in
-  /// that case; this is just the render-time mirror of the same check).
+  /// Resolves the currently-open stack, if any, from the latest loaded
+  /// sessions and renders its `SessionStackFocusView`. Renders nothing
+  /// when no stack is open, or when [_openStackKey] no longer matches a
+  /// real stack.
   Widget _buildFocusViewIfOpen(BuildContext context) {
     if (_openStackKey == null) return const SizedBox.shrink();
     return FutureBuilder<List<QuizSession>>(
@@ -448,6 +480,9 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
     );
   }
 
+  /// Builds the header with the back button and live session count, the
+  /// sessions list (or its loading/empty/error state), and the Start
+  /// new quiz button.
   Widget _buildBody() {
     return Column(
       children: [
@@ -531,12 +566,6 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
                             : null,
                         onDelete: () => _confirmDelete(top),
                         isRetaking: _retakingSessionIds.contains(top.sessionId),
-                        // A collapsed stack's top card shows no action
-                        // buttons and no delete of its own — tapping
-                        // it opens the focus view instead, where every
-                        // attempt gets its own full card. A lone
-                        // session (group.isStack == false) renders
-                        // exactly as it always has.
                         isStackTop: group.isStack,
                       );
                       final card = group.isStack
@@ -595,9 +624,12 @@ class _QuizSessionsScreenState extends State<QuizSessionsScreen>
   }
 }
 
+/// Shown when the course has no quiz sessions yet.
 class _EmptyState extends StatelessWidget {
+  /// Builds the empty state.
   const _EmptyState();
 
+  /// Builds the icon, heading, and explanatory text.
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -648,11 +680,16 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
+/// Shown when the sessions fetch errors, instead of silently falling
+/// back to the empty state.
 class _ErrorState extends StatelessWidget {
+  /// Builds the error state, calling [onRetry] on Retry.
   const _ErrorState({required this.onRetry});
 
+  /// Called when Retry is tapped.
   final VoidCallback onRetry;
 
+  /// Builds the message and the Retry button.
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -680,7 +717,10 @@ class _ErrorState extends StatelessWidget {
   }
 }
 
+/// One session's card: material pill, mode/status, result detail, and
+/// (unless [isStackTop]) its action buttons and delete button.
 class _SessionCard extends StatelessWidget {
+  /// Builds the card for [session].
   const _SessionCard({
     required this.session,
     required this.sessionsInList,
@@ -693,45 +733,52 @@ class _SessionCard extends StatelessWidget {
     this.isStackTop = false,
   });
 
+  /// The session this card represents.
   final QuizSession session;
 
-  /// Every session currently loaded for this course — used to decide
-  /// whether [session] (when it's an original) actually has a retake, per
-  /// [sessionCardRetakeLabel].
+  /// Every session currently loaded for this course, used to decide
+  /// whether [session] actually has a retake, via `sessionCardRetakeLabel`.
   final List<QuizSession> sessionsInList;
 
+  /// The service used to count answered questions for an in-progress
+  /// session's detail line.
   final QuizSessionService service;
 
-  /// materialId -> title, for the materials badge — or null when the
-  /// course's materials failed to load; see [materialsLabelFor], which
-  /// decides what to show (or not show) for each case.
+  /// A materialId-to-title lookup for the materials badge, or null when
+  /// the course's materials failed to load; see [materialsLabelFor].
   final Map<String, String>? materialTitles;
 
+  /// Called when Resume or Results is tapped.
   final VoidCallback onAct;
+
+  /// Called when Retake is tapped, or null to hide that button.
   final VoidCallback? onRetake;
+
+  /// Called when the delete chip is tapped.
   final VoidCallback onDelete;
 
-  /// True while a Worker call for this session's Retake is in flight —
-  /// disables the button and shows a spinner, prevents double taps.
+  /// True while a generation service call for this session's Retake is
+  /// in flight: disables the button, shows a spinner, and prevents a
+  /// second tap from starting another retake.
   final bool isRetaking;
 
   /// True when this card is rendered as a collapsed stack's top card
-  /// (inside a [SessionStackCard]) rather than standalone or inside the
-  /// focus view — per the Retake Stacks design's "Stack buttons: Hide"
-  /// and "a collapsed stack has no delete button" decisions, it then shows
-  /// neither its action buttons nor its delete button; tapping it opens
-  /// the stack instead (handled by the [SessionStackCard] wrapper, not
-  /// here).
+  /// (inside a `SessionStackCard`) rather than standalone or inside the
+  /// focus view. It then shows neither its action buttons nor its delete
+  /// button, since tapping it opens the stack instead; every attempt
+  /// gets its own full card once the stack is open.
   final bool isStackTop;
 
+  /// Builds the card's side strip, material pill, mode/status, result
+  /// detail, and (unless [isStackTop]) its action buttons and delete
+  /// button.
   @override
   Widget build(BuildContext context) {
     final complete = session.isSessionCompleted;
     final hue = complete ? AppColors.success : AppColors.red;
-    // "Correct count: Hide" (approved Retake Stacks configuration) — a
-    // completed card's result line drops the "· N correct" half that was
-    // here before; the in-progress line (via the FutureBuilder below) is
-    // untouched, since that switch only ever affected the done branch.
+    // A completed session shows only its total question count; an
+    // in-progress one shows how many of that total have been answered,
+    // via the FutureBuilder below.
     final detail = complete ? '${session.numberOfQuestions} questions' : null;
     final label = sessionCardRetakeLabel(session, sessionsInList);
     final materialsLabel = materialsLabelFor(session, materialTitles);
@@ -785,20 +832,18 @@ class _SessionCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // SPEC: label pill "sits before the mode
-                              // tag"; wrap (not a plain Row) so a long
-                              // label + mode + status still fits on
-                              // narrow widths instead of overflowing.
+                              // Wrap, not a plain Row, so a long retake
+                              // label plus the mode and status still
+                              // fits on narrow widths.
                               Wrap(
                                 spacing: 7,
                                 runSpacing: 4,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  // "Original"/"Retake N" — shown only
-                                  // once this session actually has a
-                                  // retake relationship; the logic lives
-                                  // in sessionCardRetakeLabel, unchanged
-                                  // by this redesign.
+                                  // "Original"/"Retake N", shown only
+                                  // when this session actually has a
+                                  // retake relationship; see
+                                  // `sessionCardRetakeLabel`.
                                   if (label != null) RetakeLabelPill(label),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -858,10 +903,6 @@ class _SessionCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                        // SPEC: "A collapsed stack has no delete button" —
-                        // delete lives on each attempt inside the focus
-                        // view instead; a lone card keeps its delete as
-                        // today.
                         if (!isStackTop)
                           GestureDetector(
                             onTap: onDelete,
@@ -882,10 +923,6 @@ class _SessionCard extends StatelessWidget {
                           ),
                       ],
                     ),
-                    // SPEC: "Stack buttons: Hide" — the collapsed stack's
-                    // top card shows neither action button; tapping the
-                    // card (handled by SessionStackCard) opens the focus
-                    // view, where every attempt has its own full buttons.
                     if (!isStackTop) ...[
                       const SizedBox(height: 12),
                       // Narrower than the content above: extra
@@ -896,10 +933,9 @@ class _SessionCard extends StatelessWidget {
                           horizontal: _kButtonSideInset,
                         ),
                         child: complete
-                            ? // "Completed buttons: Side by side" (approved
-                              // configuration) — a taller, narrower, equal-
-                              // width pair of buttons in a row.
-                              Row(
+                            // A completed session shows Results and
+                            // Retake side by side.
+                            ? Row(
                                 children: [
                                   Expanded(
                                     child: AppButton(
@@ -931,9 +967,9 @@ class _SessionCard extends StatelessWidget {
                                   ],
                                 ],
                               )
-                            : // Same metrics as the completed row's
-                              // buttons — confirmed to apply here too.
-                              AppButton(
+                            // An in-progress session shows just Resume,
+                            // same size as the completed row's buttons.
+                            : AppButton(
                                 label:
                                     'Resume at question ${session.currentQuestionIndex + 1}',
                                 onPressed: onAct,
