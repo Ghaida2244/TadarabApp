@@ -3,38 +3,30 @@ import 'dart:math';
 import '../models/flashcard.dart';
 import '../models/question.dart';
 
-/// Pure, Random-injectable shuffle logic for Quiz's "Practice Now" and
-/// Flashcards' "Review Now" — kept in one shared file (rather than
-/// Quiz-only or Flashcards-only) since both features need the same shape
-/// of "shuffle a list, deterministically in a test" logic. Neither mode
-/// writes anything to Firestore; this file has no Firestore dependency at
-/// all, by design, so it can't accidentally grow one.
+// Shuffle logic shared by Quiz's "Practice Now" and Flashcards' "Review
+// Now". Writes nothing to Firestore, and takes [Random] as a parameter
+// so a test can pass a seeded one.
 
-/// Shuffles [options] into a new order, guaranteeing the position of
-/// [correctAnswer] differs from wherever it was in [options] — whenever
-/// there are at least 2 options. [correctAnswer] is matched by text (it's
-/// stored as a literal string, not an index, per [Question.correctAnswer]),
-/// not by index, so reordering is always safe.
-///
-/// Never loops: exactly one real shuffle, then — only if the correct
-/// answer happened to land back on its original index — one deterministic
-/// swap moves it off that index. There is no retry loop, so this
-/// terminates even for a 2-option question, where a shuffle has a real
-/// chance of leaving everything exactly where it started.
+/// Shuffles [options] into a new order, guaranteeing [correctAnswer]
+/// lands somewhere other than its original spot, whenever there are at
+/// least 2 options. Matches [correctAnswer] by its text, not by index,
+/// so reordering is always safe. Never loops: one shuffle, then one
+/// swap only if needed.
 List<String> shuffleOptionsAwayFromOriginalPosition({
   required List<String> options,
   required String correctAnswer,
   Random? random,
 }) {
+  // Return the options unchanged when there is nothing to shuffle.
   if (options.length < 2) return List<String>.from(options);
   final originalIndex = options.indexOf(correctAnswer);
+  // Shuffle once.
   final shuffled = List<String>.from(options)..shuffle(random ?? Random());
   if (originalIndex == -1) return shuffled;
   final newIndex = shuffled.indexOf(correctAnswer);
   if (newIndex != originalIndex) return shuffled;
-  // Landed back where it started — swap it into a different slot. Slot 0
-  // unless the correct answer is already there, in which case slot 1
-  // (always exists: options.length >= 2 here).
+  // Swap the correct answer into a different slot when it landed back
+  // where it started.
   final swapWith = newIndex == 0 ? 1 : 0;
   final temp = shuffled[swapWith];
   shuffled[swapWith] = shuffled[newIndex];
@@ -43,11 +35,8 @@ List<String> shuffleOptionsAwayFromOriginalPosition({
 }
 
 /// Shuffles [questions] into a new order and reshuffles each one's own
-/// [Question.options] (see [shuffleOptionsAwayFromOriginalPosition]) — the
-/// full transform Quiz's Practice Now applies to a fresh practice round.
-/// Every other field (including [Question.correctAnswer] and
-/// [Question.studentAnswer]) is carried through unchanged; only order and
-/// `options` change.
+/// options. Used for a fresh Practice Now round. Every other field stays
+/// unchanged.
 List<Question> shuffleQuestionsForPractice(
   List<Question> questions, {
   Random? random,
@@ -66,9 +55,8 @@ List<Question> shuffleQuestionsForPractice(
   ];
 }
 
-/// Shuffles [flashcards] into a new order for Flashcards' Review Now pass
-/// — a plain order shuffle, no "away from original position" guarantee
-/// needed (a flashcard has no analogous notion of a correct option/index).
+/// Shuffles [flashcards] into a new order for a Review Now pass. A plain
+/// order shuffle, since a flashcard has no correct option to guard.
 List<Flashcard> shuffleFlashcardsForReview(
   List<Flashcard> flashcards, {
   Random? random,
