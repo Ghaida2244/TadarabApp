@@ -14,33 +14,27 @@ import 'text_extraction_service.dart';
 
 export '../utils/default_colors.dart' show kDefaultCourseColor;
 
-/// A user-facing Courses/Materials failure. [message] is always safe to
-/// show directly, per the NFR that every network/API call surfaces a clear,
-/// actionable message rather than a raw exception — mirrors [AuthFailure]'s
-/// role for the auth screens.
+/// A safe-to-show error from a courses or materials operation. Mirrors
+/// [AuthFailure]'s role for the auth screens.
 class CoursesFailure implements Exception {
   CoursesFailure(this.message);
 
+  /// The error message shown to the student.
   final String message;
 
   @override
   String toString() => message;
 }
 
-/// Every Firestore call below is bounded by this, per the NFR that no
-/// network call may leave the screen frozen with no way out — without it,
-/// a lost connection mid-write leaves the student staring at an infinite
-/// spinner with no error and no retry option.
+/// Limit on a plain Firestore call. Stops a lost connection from leaving
+/// the screen stuck with no retry.
 const _networkTimeout = Duration(seconds: 15);
 
-/// The raw file upload to Storage gets a longer budget than plain Firestore
-/// reads/writes, since it's an actual multi-MB transfer (up to
-/// [kMaxMaterialFileSizeBytes]) rather than a small document.
+/// Limit on the file upload. Longer than a plain Firestore call because
+/// the upload can be several MB.
 const _uploadTimeout = Duration(seconds: 60);
 
-/// The 5 preset course-color swatches (courses_material_upload_spec.md §2),
-/// lifted from the design handoff's `PALETTE` (its first 5 entries — the
-/// same ones the mockup's own "quick palette" surfaces).
+/// The five preset course colors offered when creating a course.
 const kCoursePresetColors = <String>[
   kDefaultCourseColor, // green
   '#2563EB', // blue
@@ -49,38 +43,37 @@ const kCoursePresetColors = <String>[
   '#7C3AED', // purple
 ];
 
-/// Default per courses_material_upload_spec.md §8: CLAUDE.md's NFR says
-/// 10MB, the design mockup's copy says 20MB — this conflict is unresolved
-/// and flagged for the team; 10MB is used here and in the upload UI's copy
-/// until that's settled, per the spec's explicit instruction.
+/// The largest file size allowed for an upload (10 MB).
 const kMaxMaterialFileSizeBytes = 10 * 1024 * 1024;
 
-/// The course's initials shown on its icon: always the first two literal
-/// characters of the course name (not first-letter-of-each-word), per
-/// courses_material_upload_spec.md §2. Handles names shorter than 2
-/// characters by using whatever's there.
+/// Returns the first two letters of a course name, uppercased, for the
+/// course icon. Uses whatever is there if the name is shorter than two
+/// characters.
 String courseInitials(String courseName) {
   final trimmed = courseName.trim();
+  // Return nothing when there is no name at all.
   if (trimmed.isEmpty) return '';
+  // Use the whole name when it is shorter than two letters.
   final length = trimmed.length < 2 ? trimmed.length : 2;
   return trimmed.substring(0, length).toUpperCase();
 }
 
-/// Course-name uniqueness is case-sensitive and scoped to the student's own
-/// courses ("IS230" and "is230" are different and both allowed).
+/// Checks if a course name is already used by one of the student's own
+/// courses. The comparison is case-sensitive, so "IS230" and "is230" can
+/// both exist.
 bool isCourseNameTaken(String name, List<Course> existingCourses) {
   return existingCourses.any((c) => c.courseName == name);
 }
 
-/// A preset swatch is locked once another of the student's courses already
-/// uses it; [excludingCourseId] lets an edit flow (not used yet — only
-/// create exists today) exclude the course being edited from the check.
-/// Colors are compared case-insensitively since they're just hex strings.
+/// Checks if a color is already used by another of the student's courses.
+/// [excludingCourseId] lets an edit flow skip the course being edited.
+/// The comparison is case-insensitive.
 bool isColorTaken(
   String colorHex,
   List<Course> existingCourses, {
   String? excludingCourseId,
 }) {
+  // Make the comparison case-insensitive.
   final normalized = colorHex.toUpperCase();
   return existingCourses.any(
     (c) =>
@@ -88,25 +81,30 @@ bool isColorTaken(
   );
 }
 
-/// Material-name uniqueness is case-sensitive and scoped to *this course
-/// only* — the same name is fine in a different course.
+/// Checks if a material title is already used inside this course. The
+/// same title is allowed in a different course.
 bool isMaterialNameTaken(String title, List<StudyMaterial> existingInCourse) {
   return existingInCourse.any((m) => m.title == title);
 }
 
-/// A course paired with its materials count, for the courses list row
-/// ("N materials") without the screen needing a second round trip per row.
+/// Pairs a course with how many materials it has, for the courses list row.
 class CourseListItem {
+  /// Creates the pairing of a course and its material count.
   CourseListItem({required this.course, required this.materialCount});
 
+  /// The course this row represents.
   final Course course;
+
+  /// How many materials this course has.
   final int materialCount;
 }
 
-/// Firestore + Storage backed data and actions for the Courses & Material
-/// Upload feature. Injectable (like [AuthService]/[HomeDataService]) so
-/// widget tests can supply canned results instead of needing real Firebase.
+/// Firestore- and Storage-backed service for the Courses and Material
+/// Upload feature. Can be created with test doubles instead of the real
+/// Firebase services.
 class CoursesService {
+  /// Creates the service. Each parameter can be replaced with a test
+  /// double; the real Firebase service is used when one is not given.
   CoursesService({
     FirebaseFirestore? firestore,
     FirebaseStorage? storage,
@@ -117,146 +115,173 @@ class CoursesService {
        _authOverride = auth,
        _calendarServiceOverride = calendarService;
 
+  /// A test-supplied Firestore instance; null means use the real one.
   final FirebaseFirestore? _firestoreOverride;
+
+  /// A test-supplied Storage instance; null means use the real one.
   final FirebaseStorage? _storageOverride;
+
+  /// A test-supplied Auth instance; null means use the real one.
   final FirebaseAuth? _authOverride;
+
+  /// A test-supplied Calendar service; null means use the real one.
   final CalendarService? _calendarServiceOverride;
 
+  // Returns the test override when given, otherwise the real service.
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
   FirebaseStorage get _storage => _storageOverride ?? FirebaseStorage.instance;
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
-  /// Used by [deleteCourse] to delete a course's calendar events and cancel
-  /// their reminders through the one mechanism that already does that
-  /// correctly ([CalendarService.deleteEventsForCourse]), rather than this
-  /// service re-implementing event deletion (and never cancelling
-  /// reminders, which it used to). No circular dependency: [CalendarService]
-  /// doesn't import anything from this file.
+  /// The calendar service used to delete a course's events. Reuses
+  /// [CalendarService.deleteEventsForCourse] instead of repeating event
+  /// deletion here.
   late final CalendarService _calendarService =
       _calendarServiceOverride ?? CalendarService();
 
+  /// The signed-in student's user ID, or null if nobody is signed in.
   String? get currentUid => _auth.currentUser?.uid;
 
+  /// The Firestore reference to a student's courses collection.
   CollectionReference<Map<String, dynamic>> _coursesRef(String uid) =>
       _firestore.collection('users').doc(uid).collection('courses');
 
+  /// The Firestore reference to one course's materials collection.
   CollectionReference<Map<String, dynamic>> _materialsRef(
     String uid,
     String courseId,
   ) => _coursesRef(uid).doc(courseId).collection('materials');
 
+  /// Returns every course belonging to a student.
   Future<List<Course>> fetchCourses(String uid) async {
     try {
+      // Read every course document for this student.
       final snap = await _coursesRef(uid).get().timeout(_networkTimeout);
+      // Turn each document into a Course.
       return snap.docs.map(Course.fromFirestore).toList();
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
   }
 
-  /// Courses with their materials count, for the courses list. Runs one
-  /// cheap count-aggregate query per course (no document reads) in
-  /// parallel, rather than fetching every material document just to count them.
+  /// Returns every course with its material count, for the courses list.
+  /// Runs one count query per course in parallel instead of reading every
+  /// material document.
   Future<List<CourseListItem>> fetchCoursesWithMaterialCounts(
     String uid,
   ) async {
+    // Get the student's courses first.
     final courses = await fetchCourses(uid);
+    // Count each course's materials at the same time.
     final counts = await Future.wait(
       courses.map((c) => _materialCount(uid, c.courseId)),
     );
+    // Pair each course with its own count.
     return [
       for (var i = 0; i < courses.length; i++)
         CourseListItem(course: courses[i], materialCount: counts[i]),
     ];
   }
 
+  /// Counts how many materials a course has, without reading the documents.
   Future<int> _materialCount(String uid, String courseId) async {
     try {
+      // Ask Firestore for the count only, not the documents.
       final snapshot = await _materialsRef(
         uid,
         courseId,
       ).count().get().timeout(_networkTimeout);
+      // Treat a missing count as zero.
       return snapshot.count ?? 0;
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
   }
 
+  /// Returns every study material in a course.
   Future<List<StudyMaterial>> fetchMaterials(
     String uid,
     String courseId,
   ) async {
     try {
+      // Read every material document in this course.
       final snap = await _materialsRef(
         uid,
         courseId,
       ).get().timeout(_networkTimeout);
+      // Turn each document into a StudyMaterial.
       return snap.docs.map(StudyMaterial.fromFirestore).toList();
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
   }
 
-  /// Creates a course. Callers validate name/color uniqueness against their
-  /// own already-fetched course list before calling this (the Save button
-  /// is disabled until that passes) — this just performs the write.
+  /// Creates a course document. The caller checks the name and color are
+  /// not already used before calling this.
   Future<Course> createCourse(
     String uid, {
     required String courseName,
     required String color,
   }) async {
     try {
+      // Reserve a new document ID for the course.
       final docRef = _coursesRef(uid).doc();
+      // Build the course, using the signed-in student's email.
       final course = Course(
         courseId: docRef.id,
         courseName: courseName,
         color: color,
         email: _auth.currentUser?.email ?? '',
       );
+      // Save the course document.
       await docRef.set(course.toFirestore()).timeout(_networkTimeout);
       return course;
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
   }
 
-  /// Cascade-deletes a course: its calendar events (cancelling their
-  /// reminders) and its materials (Firestore docs + Storage files), then
-  /// the course document itself. Quiz/flashcard session documents aren't
-  /// touched yet — those collections have no way to be created until
-  /// Phase C's Quiz/Flashcard generation exists
-  /// (courses_material_upload_spec.md §3).
+  /// Deletes a course and everything that belongs to it: its calendar
+  /// events (with their reminders), its materials, then the course
+  /// document itself.
   ///
-  /// Events are deleted *before* the course, through
-  /// [CalendarService.deleteEventsForCourse] — the same method, and the
-  /// same per-event reminder-cancel path, a standalone event delete
-  /// already uses, rather than this service re-deleting events itself. If
-  /// that fails, the course (and its materials) are left exactly as they
-  /// were: nothing here deletes the course without first confirming its
-  /// events are gone, so a course is never left with events dangling from
-  /// a half-finished delete.
+  /// Deletes the events first, through
+  /// [CalendarService.deleteEventsForCourse]. If that fails, the course
+  /// and its materials are left untouched, so a course is never left with
+  /// events still pointing at it.
   Future<void> deleteCourse(String uid, String courseId) async {
     try {
+      // Read the course's materials before deleting anything.
       final materialsSnap = await _materialsRef(
         uid,
         courseId,
       ).get().timeout(_networkTimeout);
 
       try {
+        // Delete the course's calendar events and their reminders first.
         await _calendarService.deleteEventsForCourse(uid, courseId);
       } on CalendarFailure {
+        // Stop here if the events could not be deleted.
         throw CoursesFailure(kNetworkFailureMessage);
       }
 
+      // Delete every material document and the course document together.
       final batch = _firestore.batch();
       for (final doc in materialsSnap.docs) {
         batch.delete(doc.reference);
@@ -264,8 +289,8 @@ class CoursesService {
       batch.delete(_coursesRef(uid).doc(courseId));
       await batch.commit().timeout(_networkTimeout);
 
-      // Best-effort: a Storage cleanup failure shouldn't undo the delete
-      // that already succeeded at the data level, or block the user.
+      // Delete each material's file. A failure here is ignored, since the
+      // Firestore data is already deleted.
       for (final doc in materialsSnap.docs) {
         final material = StudyMaterial.fromFirestore(doc);
         try {
@@ -274,20 +299,21 @@ class CoursesService {
               .delete()
               .timeout(_networkTimeout);
         } catch (_) {
-          // Orphaned file; nothing references it any more from Firestore.
+          // The file is left behind; nothing in Firestore points to it any more.
         }
       }
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
   }
 
-  /// Runs the full upload flow (courses_material_upload_spec.md §4): raw
-  /// file to Storage, then client-side text extraction, rejecting (and
-  /// cleaning up the uploaded file) if extraction fails or yields no text,
-  /// otherwise writing the new [StudyMaterial] document.
+  /// Uploads a file to Storage, extracts its text, then saves the new
+  /// material. Deletes the uploaded file and stops if extraction fails or
+  /// finds no text.
   Future<StudyMaterial> uploadMaterial({
     required String uid,
     required String courseId,
@@ -296,14 +322,17 @@ class CoursesService {
     required Uint8List bytes,
     void Function(double progress)? onProgress,
   }) async {
+    // Reserve a new document ID and build the file's Storage path.
     final docRef = _materialsRef(uid, courseId).doc();
     final storagePath =
         'users/$uid/courses/$courseId/materials/${docRef.id}.$type';
     final ref = _storage.ref(storagePath);
 
     try {
+      // Start uploading the raw file.
       final task = ref.putData(bytes);
       if (onProgress != null) {
+        // Report upload progress as it comes in.
         task.snapshotEvents.listen((snapshot) {
           if (snapshot.totalBytes > 0) {
             onProgress(snapshot.bytesTransferred / snapshot.totalBytes);
@@ -313,32 +342,40 @@ class CoursesService {
       await task.timeout(
         _uploadTimeout,
         onTimeout: () {
+          // Cancel the upload once it has taken too long.
           task.cancel();
           throw TimeoutException('Upload timed out');
         },
       );
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
 
+    // Pull the plain text out of the uploaded file.
     String extractedText;
     try {
       extractedText = extractText(bytes: bytes, type: type);
     } on TextExtractionException catch (e) {
+      // Delete the uploaded file and stop if extraction fails.
       await _deleteQuietly(ref);
       throw CoursesFailure(e.message);
     } catch (_) {
+      // Delete the uploaded file and stop on any other extraction error.
       await _deleteQuietly(ref);
       throw CoursesFailure(kGenericFailureMessage);
     }
 
+    // Stop if no readable text was found in the file.
     if (extractedText.trim().isEmpty) {
       await _deleteQuietly(ref);
       throw CoursesFailure('This file has no readable text.');
     }
 
+    // Build the new material document.
     final material = StudyMaterial(
       materialId: docRef.id,
       title: title,
@@ -346,60 +383,63 @@ class CoursesService {
       document: storagePath,
       courseId: courseId,
       extractedText: extractedText,
-      // A local stand-in for the caller's immediate use (e.g. an optimistic
-      // UI update) — never relied on for sorting, since the screen always
-      // re-fetches from Firestore after a successful upload, picking up
-      // the real, authoritative value written below.
+      // Used only until the real value is saved below; the screen
+      // re-fetches the material from Firestore afterward.
       createdAt: DateTime.now(),
     );
     try {
+      // Save the material document.
       await docRef
           .set({
             ...material.toFirestore(),
-            // The actual stored value: the server's own clock, not this
-            // device's — avoids any client clock skew affecting sort order.
+            // Use the server's own clock, not the device's, for sorting.
             'createdAt': FieldValue.serverTimestamp(),
           })
           .timeout(_networkTimeout);
     } on FirebaseException {
+      // Delete the uploaded file and stop on a Firestore error.
       await _deleteQuietly(ref);
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Delete the uploaded file and stop if saving took too long.
       await _deleteQuietly(ref);
       throw CoursesFailure(kNetworkFailureMessage);
     }
     return material;
   }
 
-  /// Deletes a single material — its Firestore doc, then (best-effort) its
-  /// Storage file. Leaves the course, every other material, and any quiz/
-  /// flashcard sessions generated from it untouched.
+  /// Deletes one material: its Firestore document, then its file. Leaves
+  /// the course, its other materials, and any sessions made from it
+  /// untouched.
   Future<void> deleteMaterial(
     String uid,
     String courseId,
     StudyMaterial material,
   ) async {
     try {
+      // Delete the material's Firestore document.
       await _materialsRef(
         uid,
         courseId,
       ).doc(material.materialId).delete().timeout(_networkTimeout);
     } on FirebaseException {
+      // A Firestore error is treated as a network failure.
       throw CoursesFailure(kNetworkFailureMessage);
     } on TimeoutException {
+      // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
     }
-    // Best-effort, same as deleteCourse's per-material cleanup: the
-    // Firestore doc is already gone, so a failure here just orphans a
-    // file rather than leaving anything user-visible broken.
+    // Delete the material's file. A failure here is ignored, since the
+    // Firestore document is already deleted.
     await _deleteQuietly(_storage.ref(material.document));
   }
 
+  /// Deletes a Storage file and ignores any error.
   Future<void> _deleteQuietly(Reference ref) async {
     try {
       await ref.delete().timeout(_networkTimeout);
     } catch (_) {
-      // Best-effort cleanup of a rejected upload; not user-visible either way.
+      // Ignore any failure; the file is simply left behind.
     }
   }
 }
