@@ -7,7 +7,8 @@ import '../models/student.dart';
 DateTime dateOnly(DateTime dateTime) =>
     DateTime(dateTime.year, dateTime.month, dateTime.day);
 
-/// Works out the student's new study streak after a study activityon a given day.
+/// Works out the student's new study streak after a study activity on a
+/// given day.
 int computeNextStreak({
   required int currentStreak,
   required DateTime? lastStudyDate,
