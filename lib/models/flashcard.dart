@@ -19,10 +19,10 @@ class Flashcard {
   /// Firestore document ID.
   final String flashcardId;
 
-  /// Text shown on the front of the card (the prompt).
+  /// Text shown on the front of the card.
   final String frontText;
 
-  /// Text revealed on the back of the card (the answer).
+  /// Text revealed on the back of the card.
   final String backText;
 
   /// Whether the student has marked this "I Know It" or "Needs Review".
@@ -70,6 +70,7 @@ class Flashcard {
   }
 
   /// Returns a copy with a new review status and/or card index.
+  /// [reviewStatus] is passed as a function so it can also be set to null.
   Flashcard copyWith({ReviewStatus? Function()? reviewStatus, int? cardIndex}) {
     return Flashcard(
       flashcardId: flashcardId,

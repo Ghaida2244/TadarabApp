@@ -9,7 +9,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// [studentAnswer] and [correctAnswer] would only risk drifting out of sync.
 /// Use [isCorrect] below to compute it on read instead.
 class Question {
-  /// Builds a question from its fields.
   Question({
     required this.questionId,
     required this.questionText,
@@ -50,7 +49,6 @@ class Question {
   bool? get isCorrect =>
       studentAnswer == null ? null : studentAnswer == correctAnswer;
 
-  /// Builds a question from a Firestore document.
   factory Question.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
     return Question(
@@ -65,7 +63,6 @@ class Question {
     );
   }
 
-  /// Returns this question's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
       'questionText': questionText,
@@ -78,9 +75,13 @@ class Question {
     };
   }
 
-  /// Returns a copy with a new student answer and/or option order.
-  /// Reordering [options] is safe since [correctAnswer] is the answer's
-  /// own text, not a position.
+  /// Returns a copy with [studentAnswer] set/replaced — used when the
+  /// student answers this question, or when the setup's answers are
+  /// restored from a resumed session. [options] replaces the option order
+  /// wholesale when given (e.g. Practice Now's reshuffle — see
+  /// lib/logic/practice_shuffle.dart) — [correctAnswer] is a literal
+  /// string, not an index, so reordering [options] never risks
+  /// desynchronizing which one is correct.
   Question copyWith({
     String? studentAnswer,
     List<String>? options,
@@ -97,8 +98,9 @@ class Question {
     );
   }
 
-  /// Returns a copy with the student answer cleared. Used to give a
-  /// practice round a fresh, unanswered copy of a question.
+  /// Returns a copy with the student answer cleared, which [copyWith]
+  /// cannot do. Used to give a practice round a fresh, unanswered copy of
+  /// a question.
   Question asUnanswered() {
     return Question(
       questionId: questionId,
