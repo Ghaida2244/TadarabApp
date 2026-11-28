@@ -9,10 +9,12 @@ import '../../widgets/app_text_field.dart';
 import 'create_account_screen.dart';
 import 'forgot_password_screen.dart';
 
-/// A2 — Log in, covering every state from the design (A2 default, A2b empty
-/// submit, A2c invalid-email-on-blur, A2d wrong credentials, A2e loading)
-/// as local state on one screen rather than five separate widgets.
+/// Logs an existing student in: email, password, Forgot password, and a
+/// link to Create Account. Opened from `welcome_screen.dart`,
+/// `create_account_screen.dart`, and `check_email_screen.dart`'s "Back to
+/// log in" button.
 class LoginScreen extends StatefulWidget {
+  /// Builds the screen.
   const LoginScreen({super.key, this.authService});
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -22,21 +24,40 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
+/// Holds [LoginScreen]'s form state and drives sign-in.
 class _LoginScreenState extends State<LoginScreen> {
+  /// The service actually used, resolved once.
   late final _authService = widget.authService ?? AuthService();
+
+  /// The email field's text.
   final _emailController = TextEditingController();
+
+  /// The password field's text.
   final _passwordController = TextEditingController();
+
+  /// Tracks focus on the email field, to validate its format on blur.
   final _emailFocus = FocusNode();
 
+  /// Whether Log In has been tapped at least once.
   bool _submitted = false;
+
+  /// Whether the email field has lost focus at least once.
   bool _emailTouched = false;
+
+  /// Whether the password field's text is hidden.
   bool _obscurePassword = true;
+
+  /// Whether a sign-in request is in flight.
   bool _loading = false;
+
+  /// The error banner's text, or null to show no banner.
   String? _serverErrorMessage;
 
   @override
   void initState() {
     super.initState();
+    // Marks the email field touched once it has been focused and left,
+    // so its format error shows on blur rather than while still typing.
     _emailFocus.addListener(() {
       if (!_emailFocus.hasFocus) setState(() => _emailTouched = true);
     });
@@ -50,6 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  /// The email field's error, or null if there is none yet.
   String? get _emailError {
     final email = _emailController.text.trim();
     if (_submitted && email.isEmpty) return 'Email is required';
@@ -61,6 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
+  /// The password field's error, or null if there is none yet.
   String? get _passwordError {
     if (_submitted && _passwordController.text.isEmpty) {
       return 'Password is required';
@@ -68,12 +91,15 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
+  /// Returns the field state for the given text and error.
   AppFieldState _stateFor(String value, String? error) {
     if (error != null) return AppFieldState.error;
     if (value.isNotEmpty) return AppFieldState.filled;
     return AppFieldState.empty;
   }
 
+  /// Validates the fields, signs in, and pops back to the app's first
+  /// route on success. Shows the error banner on failure.
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
@@ -101,6 +127,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  /// Builds the logo, the error banner, the email/password fields, the
+  /// Forgot password link, the Log In button, and the Create Account link.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -128,6 +156,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: AppTypography.subtitle,
               ),
               const SizedBox(height: 22),
+              // Wrong credentials gets its own heading and a reset-
+              // password hint; any other failure shows the generic
+              // heading with the service's own message as the body.
               if (_serverErrorMessage != null) ...[
                 AppErrorBanner(
                   heading: _serverErrorMessage == kWrongCredentialsMessage
@@ -149,6 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 enabled: !_loading,
                 state: _stateFor(_emailController.text, _emailError),
                 errorText: _emailError,
+                // Rebuilds to refresh this field's border and error live.
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -161,6 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 enabled: !_loading,
                 state: _stateFor(_passwordController.text, _passwordError),
                 errorText: _passwordError,
+                // Toggles the password's visibility; the icon shows the
+                // action, not the current state.
                 trailing: GestureDetector(
                   onTap: () =>
                       setState(() => _obscurePassword = !_obscurePassword),
@@ -172,9 +206,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                // Rebuilds to refresh this field's border and error live.
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 10),
+              // Disabled while a sign-in request is in flight, so the link ignores taps.
               Align(
                 alignment: Alignment.centerRight,
                 child: GestureDetector(
@@ -196,6 +232,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 onPressed: _submit,
               ),
               const SizedBox(height: 18),
+              // Disabled while loading, same as the Forgot password link
+              // above; dims to match via the color below.
               GestureDetector(
                 onTap: _loading
                     ? null
