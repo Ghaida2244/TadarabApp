@@ -208,7 +208,11 @@ class CalendarService {
 
   /// Returns the student's recent colors from her own events that aren't
   /// linked to a course, most recently used first, up to [limit]. Used to
-  /// seed Add Event's saved-colors list.
+  /// seed Add Event's saved colors and by Add course to see which colors
+  /// are taken.
+  ///
+  /// Events are ordered by their own date because an event has no creation
+  /// time. Reads at most [fetchCap] documents; pass null to read them all.
   Future<List<String>> standaloneEventColorsMostRecentFirst(
     String uid, {
     int limit = 5,
