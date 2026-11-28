@@ -10,13 +10,10 @@ import '../models/student.dart';
 import '../utils/event_time.dart' show eventDateTime;
 import 'streak_service.dart' show dateOnly;
 
-/// Quiz or flashcard — used wherever code needs to know which kind of
-/// session/collection it's dealing with without duplicating logic per type.
+/// Tells code whether it is dealing with a quiz or a flashcard session.
 enum SessionKind { quiz, flashcard }
 
-/// Combined questions + flashcards studied (i.e. from *committed* sessions
-/// only — see the "nothing counted until a session completes" rule) on one
-/// calendar day.
+/// Holds the questions and flashcards studied on one calendar day.
 class DailyStudyCount {
   DailyStudyCount({
     required this.date,
@@ -24,19 +21,26 @@ class DailyStudyCount {
     this.flashcardCount = 0,
   });
 
-  /// Local calendar date (time-of-day discarded).
+  /// The calendar day this count is for, with time-of-day discarded.
   final DateTime date;
+
+  /// Questions answered on this day.
   final int questionCount;
+
+  /// Flashcards studied on this day.
   final int flashcardCount;
 
+  /// The two counts added together.
   int get combined => questionCount + flashcardCount;
 
+  /// Returns a copy with [count] more questions added.
   DailyStudyCount addQuestions(int count) => DailyStudyCount(
     date: date,
     questionCount: questionCount + count,
     flashcardCount: flashcardCount,
   );
 
+  /// Returns a copy with [count] more flashcards added.
   DailyStudyCount addFlashcards(int count) => DailyStudyCount(
     date: date,
     questionCount: questionCount,
@@ -44,19 +48,20 @@ class DailyStudyCount {
   );
 }
 
-/// The current calendar week's (Sunday-start) daily study counts, for the
-/// Today's Progress card's weekly row and its today-only question/flashcard
-/// split.
+/// Holds the current calendar week's daily study counts, for the Today's
+/// Progress card's weekly row.
 class WeeklyProgress {
   WeeklyProgress({required this.weekStart, required this.days})
     : assert(days.length == 7);
 
-  /// Sunday of the displayed week, local date-only.
+  /// The Sunday the displayed week starts on, local date-only.
   final DateTime weekStart;
 
-  /// Sunday..Saturday, index 0..6.
+  /// The week's seven days, Sunday to Saturday, index 0 to 6.
   final List<DailyStudyCount> days;
 
+  /// Returns the day's count for [date], or an empty count if the date
+  /// falls outside this week.
   DailyStudyCount dayForDate(DateTime date) {
     final offset = dateOnly(date).difference(weekStart).inDays;
     if (offset < 0 || offset > 6) {
@@ -65,6 +70,8 @@ class WeeklyProgress {
     return days[offset];
   }
 
+  /// Builds a week with all seven days empty. Used as a fallback when an
+  /// earlier week fails to load.
   static WeeklyProgress empty(DateTime weekStart) {
     return WeeklyProgress(
       weekStart: weekStart,
@@ -76,8 +83,8 @@ class WeeklyProgress {
   }
 }
 
-/// An incomplete quiz or flashcard session to resume, with its course name
-/// already resolved so the UI doesn't need a second lookup.
+/// Describes an unfinished quiz or flashcard session to resume, with its
+/// course name already resolved.
 class InProgressSession {
   InProgressSession({
     required this.sessionId,
@@ -89,66 +96,63 @@ class InProgressSession {
     required this.resumePosition,
   });
 
+  /// The session's document ID.
   final String sessionId;
+
+  /// Whether this is a quiz or a flashcard session.
   final SessionKind kind;
+
+  /// The course this session belongs to.
   final String courseId;
+
+  /// That course's name, already resolved.
   final String courseName;
-  // Real answered/reviewed count (see _countAnsweredQuestions) — drives the
-  // "X of Y answered" label and the progress bar fill. Deliberately *not*
-  // the same value as resumePosition: a student can answer questions out
-  // of the order they'll resume in (Exam mode allows paging back and
-  // forth), so the two numbers can genuinely differ.
+
+  /// For a quiz, how many questions have a real answer so far; for
+  /// flashcards, the current card index. Can differ from [resumePosition],
+  /// since a student can answer out of order.
   final int currentIndex;
+
+  /// How many questions/cards this session has in total.
   final int total;
-  // 1-based question/card number the Resume button will actually land on
-  // — mirrors the Quiz Sessions screen's own `currentQuestionIndex + 1`,
-  // not the answered count.
+
+  /// The 1-based question/card number the Resume button lands on.
   final int resumePosition;
 }
 
-/// A calendar event with its course name already resolved (if it has one),
-/// for the Upcoming section.
+/// Pairs a calendar event with its course name, already resolved.
 class UpcomingEventView {
   UpcomingEventView({required this.event, this.courseName});
 
+  /// The underlying calendar event.
   final CalendarEvent event;
+
+  /// The event's linked course name, or null if it has none.
   final String? courseName;
 }
 
-/// The rolling window [HomeDataService.fetchUpcomingEvents] shows: today
-/// plus this many following calendar days (7 total).
+/// How many days ahead [HomeDataService.fetchUpcomingEvents] looks: today
+/// plus this many following days.
 const kUpcomingWindowDays = 7;
 
-/// Hard cap on how many raw documents [HomeDataService.fetchUpcomingEvents]'s
-/// Firestore query ever fetches for the window, regardless of how many
-/// events actually fall inside it. A sane safety valve against an
-/// unbounded read, not a display limit — [notYetStartedUpcoming] still
-/// shows every not-yet-started event among whatever this fetches. A
-/// student with more than 100 events (started or not) inside one 7-day
-/// window is an accepted, extreme edge case where the list may come back
-/// incomplete until the window itself moves on.
+/// The most raw event documents [HomeDataService.fetchUpcomingEvents] ever
+/// fetches for the window, as a safety limit on the read. A student with
+/// more events than this inside one window may see an incomplete list
+/// until the window moves on.
 const kUpcomingSafetyCap = 100;
 
-/// Keeps only the items whose [eventOf] event hasn't started yet —
-/// strictly after [now], per [eventDateTime] (which already treats an
-/// unparsable stored time as midnight) — sorted soonest-first by that same
-/// instant. Pure and Firestore-free so the filtering/sorting rule can be
-/// unit-tested directly; the day-granularity, window-bounded Firestore
-/// query in [HomeDataService.fetchUpcomingEvents] only narrows candidates,
-/// it never decides what's actually "upcoming" — this does. Generic over
-/// [CalendarEvent] itself ([notYetStartedUpcoming]) and the already-resolved
-/// [UpcomingEventView] ([notYetStartedUpcomingViews]) — the latter lets
-/// `_HomeTabState` re-prune its already-fetched list locally (e.g. once the
-/// clock passes an event's start) without a second Firestore round trip
-/// just to re-resolve course names it already has.
+/// Keeps only the items whose [eventOf] event hasn't started yet, sorted
+/// soonest first.
 List<T> _notYetStarted<T>(
   List<T> items,
   CalendarEvent Function(T) eventOf, {
   required DateTime now,
 }) {
+  // Keep only the items whose event is still ahead of now.
   final notStarted = items
       .where((item) => eventDateTime(eventOf(item)).isAfter(now))
       .toList()
+    // Sort what's left soonest first.
     ..sort(
       (a, b) =>
           eventDateTime(eventOf(a)).compareTo(eventDateTime(eventOf(b))),
@@ -156,46 +160,39 @@ List<T> _notYetStarted<T>(
   return notStarted;
 }
 
-/// See [_notYetStarted] — operates directly on [CalendarEvent], so a caller
-/// (namely [HomeDataService.fetchUpcomingEvents]) can filter before
-/// resolving course names, not after: no point resolving a name for an
-/// event that's about to be discarded.
+/// Keeps only the not-yet-started events from [events], sorted soonest
+/// first. Used before resolving course names, so a discarded event's name
+/// is never looked up.
 List<CalendarEvent> notYetStartedUpcoming(
   List<CalendarEvent> events, {
   required DateTime now,
 }) => _notYetStarted(events, (e) => e, now: now);
 
-/// See [_notYetStarted] — operates on the already-resolved
-/// [UpcomingEventView], for re-pruning a list that's already been fetched.
+/// Keeps only the not-yet-started views from [views], sorted soonest
+/// first. Used to re-filter an already-fetched, already-resolved list.
 List<UpcomingEventView> notYetStartedUpcomingViews(
   List<UpcomingEventView> views, {
   required DateTime now,
 }) => _notYetStarted(views, (v) => v.event, now: now);
 
-/// One calendar day's worth of not-yet-started events, soonest first —
-/// the grouping [UpcomingSection] renders as either a plain card (one
-/// event) or an inline-expandable stack (two or more), reusing
-/// [SessionStackCard].
+/// Groups one calendar day's not-yet-started events together, soonest
+/// first, for the Upcoming section's day cards and stacks.
 class UpcomingDayGroup {
   UpcomingDayGroup({required this.day, required this.events});
 
-  /// Date-only (time-of-day stripped).
+  /// The calendar day this group is for, with time-of-day stripped.
   final DateTime day;
 
-  /// This day's events, ascending by parsed start time.
+  /// This day's events, in order by start time.
   final List<UpcomingEventView> events;
 }
 
-/// Groups [views] by calendar day ([CalendarEvent.eventDate], date-only).
-///
-/// Assumes [views] already arrives not-yet-started and sorted soonest-first
-/// (i.e. straight from [notYetStartedUpcoming]/[notYetStartedUpcomingViews])
-/// — days then come out in that same ascending order (by each day's own
-/// first/soonest event), and each day's own events stay in their original
-/// ascending-by-time order. Pure and Firestore-free, so the grouping rule
-/// is unit-testable on its own.
+/// Groups [views] by calendar day. Assumes [views] already arrives
+/// not-yet-started and sorted soonest first.
 List<UpcomingDayGroup> groupUpcomingByDay(List<UpcomingEventView> views) {
+  // Collects each day's events as they are grouped.
   final eventsByDay = <DateTime, List<UpcomingEventView>>{};
+  // Tracks the order days first appear in, so groups come out in that order.
   final dayOrder = <DateTime>[];
   for (final view in views) {
     final day = dateOnly(view.event.eventDate);
@@ -207,13 +204,14 @@ List<UpcomingDayGroup> groupUpcomingByDay(List<UpcomingEventView> views) {
       existing.add(view);
     }
   }
+  // Build the final list of day groups in that same order.
   return [
     for (final day in dayOrder)
       UpcomingDayGroup(day: day, events: eventsByDay[day]!),
   ];
 }
 
-/// Sunday (local date-only) of the week containing [now].
+/// Returns the Sunday (local date-only) of the week containing [now].
 DateTime startOfWeek(DateTime now) {
   final today = dateOnly(now);
   // DateTime.weekday: Monday=1 .. Sunday=7; days since Sunday = weekday % 7.
@@ -221,21 +219,22 @@ DateTime startOfWeek(DateTime now) {
 }
 
 /// Folds a list of per-session activity entries into the 7-day array for
-/// [weekStart]'s week. Pure — entries outside the week are ignored, which
-/// lets callers pass a slightly-too-wide query result without filtering
-/// first.
+/// [weekStart]'s week. Entries outside the week are ignored.
 WeeklyProgress aggregateWeeklyProgress({
   required DateTime weekStart,
   required List<({DateTime date, int questionCount, int flashcardCount})>
   entries,
 }) {
+  // Start with seven empty days.
   final days = List.generate(
     7,
     (i) => DailyStudyCount(date: weekStart.add(Duration(days: i))),
   );
   for (final entry in entries) {
     final offset = dateOnly(entry.date).difference(weekStart).inDays;
+    // Skip an entry whose date falls outside this week.
     if (offset < 0 || offset > 6) continue;
+    // Add this entry's counts to its matching day.
     days[offset] = days[offset]
         .addQuestions(entry.questionCount)
         .addFlashcards(entry.flashcardCount);
@@ -243,23 +242,31 @@ WeeklyProgress aggregateWeeklyProgress({
   return WeeklyProgress(weekStart: weekStart, days: days);
 }
 
-/// Firestore-backed data for the Home screen. Injectable (like
-/// [AuthService]) so widget tests can supply canned results for every state
-/// instead of needing a real Firestore.
+/// Reads the data the Home screen needs from Firestore: the student's
+/// profile, weekly progress, resumable session, courses, and upcoming
+/// events.
 class HomeDataService {
+  /// Creates the service. [firestore] and [auth] can be replaced during
+  /// testing; the real Firebase instances are used when not given.
   HomeDataService({FirebaseFirestore? firestore, FirebaseAuth? auth})
     : _firestoreOverride = firestore,
       _authOverride = auth;
 
+  /// A test-supplied Firestore instance; null means use the real one.
   final FirebaseFirestore? _firestoreOverride;
+
+  /// A test-supplied Auth instance; null means use the real one.
   final FirebaseAuth? _authOverride;
 
+  // Returns the test override when given, otherwise the real service.
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
+  /// The signed-in student's user ID, or null if nobody is signed in.
   String? get currentUid => _auth.currentUser?.uid;
 
+  /// Streams the student's profile document, or null if it doesn't exist.
   Stream<Student?> watchStudent(String uid) {
     return _firestore.collection('users').doc(uid).snapshots().map((doc) {
       if (!doc.exists) return null;
@@ -267,14 +274,18 @@ class HomeDataService {
     });
   }
 
+  /// Returns the current calendar week's study counts, for the Today's
+  /// Progress card.
   Future<WeeklyProgress> fetchWeeklyProgress(
     String uid, {
     DateTime? now,
   }) async {
+    // Work out the week's start and end dates.
     final weekStart = startOfWeek(now ?? DateTime.now());
     final weekEnd = weekStart.add(const Duration(days: 7));
     final usersRef = _firestore.collection('users').doc(uid);
 
+    // Fetch completed quiz sessions finished inside this week.
     final quizSnap = await usersRef
         .collection('quizSessions')
         .where('isSessionCompleted', isEqualTo: true)
@@ -284,6 +295,7 @@ class HomeDataService {
         )
         .where('completedAt', isLessThan: Timestamp.fromDate(weekEnd))
         .get();
+    // Fetch completed flashcard sessions finished inside this week.
     final flashcardSnap = await usersRef
         .collection('flashcardSessions')
         .where('isSessionCompleted', isEqualTo: true)
@@ -294,6 +306,7 @@ class HomeDataService {
         .where('completedAt', isLessThan: Timestamp.fromDate(weekEnd))
         .get();
 
+    // Turn both results into one combined list of activity entries.
     final entries = <({DateTime date, int questionCount, int flashcardCount})>[
       for (final quiz in quizSnap.docs.map(QuizSession.fromFirestore))
         (
@@ -311,20 +324,23 @@ class HomeDataService {
         ),
     ];
 
+    // Fold the entries into the week's seven days.
     return aggregateWeeklyProgress(weekStart: weekStart, entries: entries);
   }
 
-  /// The most recently created incomplete session (quiz or flashcard), if
-  /// any. Always null today, since nothing creates sessions yet (Phase C).
+  /// Returns the most recently created unfinished session, quiz or
+  /// flashcard, if any. Used by the Home screen's Continue/Start card.
   Future<InProgressSession?> fetchInProgressSession(String uid) async {
     final usersRef = _firestore.collection('users').doc(uid);
 
+    // Fetch the newest unfinished quiz session.
     final quizSnap = await usersRef
         .collection('quizSessions')
         .where('isSessionCompleted', isEqualTo: false)
         .orderBy('createdAt', descending: true)
         .limit(1)
         .get();
+    // Fetch the newest unfinished flashcard session.
     final flashcardSnap = await usersRef
         .collection('flashcardSessions')
         .where('isSessionCompleted', isEqualTo: false)
@@ -339,21 +355,18 @@ class HomeDataService {
         ? null
         : FlashcardSession.fromFirestore(flashcardSnap.docs.first);
 
+    // Stop if neither a quiz nor a flashcard session exists.
     if (quiz == null && flashcard == null) return null;
 
+    // Pick whichever of the two was created more recently.
     final useQuiz =
         flashcard == null ||
         (quiz != null && quiz.createdAt.isAfter(flashcard.createdAt));
     if (useQuiz) {
       final courseName = await _courseName(uid, quiz!.courseId);
-      // currentQuestionIndex only advances on "Next" (see the Quiz
-      // Sessions screen's own "X of N answered" fix) — it undercounts a
-      // question the student has answered but not yet moved past. Count
-      // real answers instead, same fix, same reason, just a second
-      // display of the same underlying data. It's still the right value
-      // for resumePosition below, though — that one genuinely means "the
-      // question the student will land on", not "how many they've
-      // answered".
+      // currentQuestionIndex only advances on Next, so it undercounts a
+      // question already answered but not yet moved past. Count real
+      // answers instead for the displayed progress.
       final answered = await _countAnsweredQuestions(uid, quiz.sessionId);
       return InProgressSession(
         sessionId: quiz.sessionId,
@@ -371,24 +384,18 @@ class HomeDataService {
       kind: SessionKind.flashcard,
       courseId: flashcard.courseId,
       courseName: courseName,
-      // Flashcards & Sessions (feature/flashcards) isn't built yet, so
-      // there's no per-card "reviewed" write to count the same way quiz
-      // answers are counted above — currentFlashcardIndex is the best
-      // available number today. Revisit once that feature defines its
-      // own real "reviewed" concept.
+      // No per-card reviewed count exists yet, so currentFlashcardIndex is
+      // the best available progress number for now.
       currentIndex: flashcard.currentFlashcardIndex,
       total: flashcard.numberOfFlashcards,
       resumePosition: flashcard.currentFlashcardIndex + 1,
     );
   }
 
-  /// Number of questions in [sessionId] that actually have a
-  /// [Question.studentAnswer] set — mirrors
-  /// `QuizSessionService.countAnsweredQuestions`. Kept as its own query
-  /// here (rather than a shared call into QuizSessionService) since
-  /// HomeDataService takes an explicit [uid] and isn't scoped to
-  /// `FirebaseAuth.currentUser` the way QuizSessionService is.
+  /// Counts how many questions in [sessionId] already have a student
+  /// answer.
   Future<int> _countAnsweredQuestions(String uid, String sessionId) async {
+    // Fetch the session's question documents.
     final snap = await _firestore
         .collection('users')
         .doc(uid)
@@ -396,12 +403,15 @@ class HomeDataService {
         .doc(sessionId)
         .collection('questions')
         .get();
+    // Count how many have a non-null student answer.
     return snap.docs
         .map(Question.fromFirestore)
         .where((q) => q.studentAnswer != null)
         .length;
   }
 
+  /// Looks up a course's name, or `'Unknown course'` if it no longer
+  /// exists.
   Future<String> _courseName(String uid, String courseId) async {
     final doc = await _firestore
         .collection('users')
@@ -413,6 +423,7 @@ class HomeDataService {
     return Course.fromFirestore(doc).courseName;
   }
 
+  /// Returns every course belonging to the student.
   Future<List<Course>> fetchCourses(String uid) async {
     final snap = await _firestore
         .collection('users')
@@ -422,25 +433,19 @@ class HomeDataService {
     return snap.docs.map(Course.fromFirestore).toList();
   }
 
-  /// Every not-yet-started event within the rolling [kUpcomingWindowDays]
-  /// window (today plus the next 6 calendar days), soonest first — an
-  /// event whose date+time (eventDate + eventTime) is at or before [now]
-  /// is never shown, even if its [CalendarEvent.eventDate] is today.
-  ///
-  /// The Firestore query is a single-field range + order-by on `eventDate`
-  /// (the same shape `CalendarService.watchEventsForMonth`/`...ForYear`
-  /// already use), so it needs no composite index — but since `eventDate`
-  /// is day-granularity and `eventTime` is a separate "HH:mm" string,
-  /// Firestore itself can't know which of today's events have already
-  /// started; [notYetStartedUpcoming] decides that afterwards, in Dart.
-  /// [kUpcomingSafetyCap] bounds the raw fetch regardless.
+  /// Returns every not-yet-started event in the next [kUpcomingWindowDays]
+  /// days, soonest first, with course names resolved. Used by the Home
+  /// screen's Upcoming section. The query only narrows by day, so events
+  /// that already started today are removed afterwards in Dart.
   Future<List<UpcomingEventView>> fetchUpcomingEvents(
     String uid, {
     DateTime? now,
   }) async {
+    // Work out today and the end of the upcoming window.
     final effectiveNow = now ?? DateTime.now();
     final today = dateOnly(effectiveNow);
     final windowEnd = today.add(const Duration(days: kUpcomingWindowDays));
+    // Fetch events whose date falls inside that window.
     final snap = await _firestore
         .collection('users')
         .doc(uid)
@@ -451,10 +456,13 @@ class HomeDataService {
         .limit(kUpcomingSafetyCap)
         .get();
 
+    // Keep only the events that haven't started yet, soonest first.
     final events = snap.docs.map(CalendarEvent.fromFirestore).toList();
     final upcoming = notYetStartedUpcoming(events, now: effectiveNow);
+    // Collects each event paired with its resolved course name.
     final views = <UpcomingEventView>[];
     for (final event in upcoming) {
+      // Look up the event's course name, if it has one.
       final courseName = event.courseId == null
           ? null
           : await _courseName(uid, event.courseId!);
