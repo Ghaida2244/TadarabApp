@@ -7,40 +7,37 @@ import '../models/study_material.dart';
 import 'auth_service.dart';
 import 'generation_topics.dart';
 
-/// Thrown by [FlashcardGenerationService.generateFlashcards] when the Worker
-/// is unreachable (no response at all — offline, timeout, DNS failure).
-/// Distinct from a response the Worker did send back with an error, so the
-/// Setup screen can show the network-failure message specifically for this
-/// case.
+/// Thrown by [FlashcardGenerationService.generateFlashcards] when the
+/// generation service cannot be reached at all. Kept separate from
+/// [WorkerResponseException] so the Setup screen can show a different
+/// message for a true network failure.
 class WorkerUnreachableException implements Exception {}
 
-/// Thrown by [FlashcardGenerationService.generateFlashcards] when the Worker
-/// responded but with a non-200 status. Carries the raw body so a future
-/// caller could log/debug it, though the UI only ever shows the
-/// generic-failure message for this case per CLAUDE.md.
+/// Thrown by [FlashcardGenerationService.generateFlashcards] when the
+/// generation service responded, but not with a usable success.
 class WorkerResponseException implements Exception {
   WorkerResponseException(this.statusCode, this.body);
 
+  /// The generation service's response status code.
   final int statusCode;
+
+  /// The generation service's raw response body, if any.
   final Map<String, dynamic>? body;
 }
 
 /// Thrown by [FlashcardGenerationService.generateFlashcards] on a retake
-/// (`isRetake: true`) when at least one of the session's materials no
-/// longer exists — stops before any generation request is sent.
+/// when at least one of the session's materials no longer exists.
 class SessionMaterialDeletedException implements Exception {}
 
-/// True when at least one of [materialIds] is missing from
-/// [existingMaterialIds] — the material was deleted since the session was
-/// created. Shared by the retake check above and
-/// flashcard_sessions_screen.dart's session-card label, so both always
-/// agree.
+/// Returns whether at least one of [materialIds] is missing from
+/// [existingMaterialIds], meaning the material was deleted since the
+/// session was created.
 bool sessionHasDeletedMaterial(
   List<String> materialIds,
   Set<String> existingMaterialIds,
 ) => materialIds.any((id) => !existingMaterialIds.contains(id));
 
-/// One generated flashcard, as returned by the Worker's `items` array.
+/// One generated flashcard: front, back, source location, and difficulty.
 class FlashcardGenerationItem {
   FlashcardGenerationItem({
     required this.frontText,
@@ -49,11 +46,19 @@ class FlashcardGenerationItem {
     required this.difficulty,
   });
 
+  /// The flashcard's front text.
   final String frontText;
+
+  /// The flashcard's back text.
   final String backText;
+
+  /// Where in the material this card came from.
   final String sourceLocation;
+
+  /// This card's difficulty level.
   final DifficultyLevel difficulty;
 
+  /// Builds one flashcard item from the generation service's raw JSON.
   factory FlashcardGenerationItem.fromJson(Map<String, dynamic> json) {
     return FlashcardGenerationItem(
       frontText: json['frontText'] as String,
@@ -64,13 +69,9 @@ class FlashcardGenerationItem {
   }
 }
 
-/// The Worker's successful `/generate` response for `type: "flashcard"`.
-/// [note] mirrors the Quiz feature's [GenerationResult.note] — the Worker
-/// sends one on every response type (fewer items than requested, or some
-/// grounding-check discards), meant to be shown to the student directly
-/// rather than treated as an error. [requestedCount] is the count the
-/// caller asked for, carried alongside [items] so a screen can tell
-/// whether generation fell short without needing to keep its own copy.
+/// The generation service's successful response for a flashcard request:
+/// the generated items, plus a note for the student and the topics this
+/// batch actually covered.
 class FlashcardGenerationResult {
   FlashcardGenerationResult({
     required this.items,
@@ -79,33 +80,28 @@ class FlashcardGenerationResult {
     this.coveredTopics = const [],
   });
 
+  /// The generated flashcards.
   final List<FlashcardGenerationItem> items;
+
+  /// How many cards the caller originally asked for.
   final int requestedCount;
+
+  /// A note from the generation service, shown directly to the student
+  /// rather than treated as an error.
   final String? note;
 
-  /// Short topic strings the Worker reports this batch actually covered —
-  /// stored on the session so a future retake of it can send them back as
-  /// `previousTopics`. Empty if the Worker's response omitted it.
+  /// Topics this batch actually covered, stored on the session so a
+  /// future retake can send them back as `previousTopics`.
   final List<String> coveredTopics;
 }
 
-/// Calls the deployed Cloudflare Worker's `POST /generate` (type:
-/// "flashcard") to turn selected materials + settings into AI-generated
-/// flashcards — the flashcard-side counterpart of [QuizGenerationService]
-/// (quiz_generation_service.dart), calling the same deployed Worker and
-/// endpoint, which already handles `type: "flashcard"` requests identically
-/// to `type: "quiz"` ones (same generation.js, branches on `type`
-/// throughout).
-///
-/// Unlike [QuizGenerationService.generateQuiz], which takes already-fetched
-/// materials, this class doesn't own a materials fetch of its own — it's
-/// handed one via [fetchMaterials], injected by [FlashcardSessionService]
-/// (flashcard_session_service.dart), the only class that constructs this
-/// one. That keeps the one source of "the course's materials" on the
-/// session service (shared with its own non-generation callers, e.g. the
-/// Setup screen's multi-select) without duplicating the Firestore read
-/// here.
+/// Calls the generation service's flashcard endpoint to turn selected
+/// materials and settings into AI-generated flashcards. Takes its
+/// materials fetch as an injected function, rather than owning one, so
+/// [FlashcardSessionService] stays the one source of a course's materials.
 class FlashcardGenerationService {
+  /// Creates the service. [fetchMaterials] is required; the other
+  /// parameters can be replaced during testing.
   FlashcardGenerationService({
     required this.fetchMaterials,
     http.Client? httpClient,
@@ -117,42 +113,26 @@ class FlashcardGenerationService {
            endpoint ??
            Uri.parse('https://tadarab-ai-worker.tadarab.workers.dev/generate');
 
-  /// Resolves the current course's materials — injected from
-  /// [FlashcardSessionService.fetchMaterials] so there's one source for
-  /// that Firestore read, shared with the Setup screen's own direct calls
-  /// to it.
+  /// Resolves the current course's materials. Injected from
+  /// [FlashcardSessionService] so there's one source for that read.
   final Future<List<StudyMaterial>> Function() fetchMaterials;
 
+  /// The HTTP client used to call the generation service.
   final http.Client _httpClient;
 
-  /// Resolves the caller's Firebase ID token for the Worker's
-  /// Authorization: Bearer header. Defaults to [AuthService.getIdToken] —
-  /// overridable so tests never need a real Firebase app to exercise the
-  /// HTTP layer (same pattern as [QuizGenerationService]'s
-  /// `idTokenProvider`, in quiz_generation_service.dart).
+  /// Resolves the signed-in student's ID token for the request's
+  /// Authorization header.
   final Future<String?> Function() _idTokenProvider;
+
+  /// The generation service's `/generate` address.
   final Uri _endpoint;
 
-  /// Calls the Cloudflare Worker's `POST /generate` (type: "flashcard") —
-  /// the same deployed Worker and endpoint Quiz's [QuizGenerationService]
-  /// calls (see quiz_generation_service.dart), which already handles
-  /// `type: "flashcard"` requests identically to `type: "quiz"` ones (same
-  /// generation.js, branches on `type` throughout). Re-fetches this
-  /// course's materials (via [fetchMaterials]) to get each selected one's
-  /// real `extractedText`, rather than requiring the caller to pass full
-  /// [StudyMaterial] objects through — [FlashcardSetupScreen] already calls
-  /// this with just [materialIds], and changing that call site wasn't
-  /// needed.
+  /// Generates flashcards for [materialIds] and the given settings.
   ///
-  /// Throws [WorkerUnreachableException] (no response at all — offline,
-  /// timeout, DNS failure, or no signed-in user to get a token from) or
-  /// [WorkerResponseException] (the Worker responded, but not with a
-  /// usable 200) — never a raw exception, so the Setup screen's existing
-  /// `on WorkerUnreachableException` / generic `catch` both work correctly.
-  /// [isRetake] tells the Worker this is a retake of a previous attempt
-  /// with the same settings, same as [QuizGenerationService.generateQuiz] —
-  /// see [FlashcardSessionService.retake], its only caller that passes
-  /// `true`.
+  /// Throws [WorkerUnreachableException] or [WorkerResponseException] on
+  /// failure, never a raw exception. [isRetake] tells the generation
+  /// service this is a retake of a previous attempt with the same
+  /// settings.
   Future<FlashcardGenerationResult> generateFlashcards({
     required List<String> materialIds,
     required List<DifficultyLevel> difficulties,
@@ -161,6 +141,7 @@ class FlashcardGenerationService {
     bool isRetake = false,
     List<String> previousTopics = const [],
   }) async {
+    // Look up the selected materials' full data.
     final allMaterials = await fetchMaterials();
     final materials = allMaterials
         .where((m) => materialIds.contains(m.materialId))
@@ -176,6 +157,7 @@ class FlashcardGenerationService {
       throw SessionMaterialDeletedException();
     }
 
+    // Get the student's ID token for the request.
     String? token;
     try {
       token = await _idTokenProvider();
@@ -183,14 +165,12 @@ class FlashcardGenerationService {
       token = null;
     }
     if (token == null) {
-      // No signed-in user to get a token from — can't even attempt the
-      // call. Practically unreachable (the whole app requires sign-in
-      // before this screen exists), but guarded the same way Quiz's
-      // QuizGenerationService.generateQuiz guards it, for the same reason:
-      // fail locally instead of sending an obviously-invalid request.
+      // No signed-in student to get a token from. Fails locally instead
+      // of sending a request that could never succeed.
       throw WorkerUnreachableException();
     }
 
+    // Send the request to the generation service.
     http.Response response;
     try {
       response = await _httpClient
@@ -201,15 +181,18 @@ class FlashcardGenerationService {
               'Authorization': 'Bearer $token',
             },
             body: jsonEncode({
+              // Request shape and settings.
               'type': 'flashcard',
               'count': count,
               'difficulty': difficulties.map((d) => d.toJson()).toList(),
               if (customPrompt != null && customPrompt.trim().isNotEmpty)
                 'customPrompt': customPrompt.trim(),
+              // The selected materials' titles and extracted text.
               'materials': [
                 for (final m in materials)
                   {'title': m.title, 'sourceText': m.extractedText},
               ],
+              // Whether this is a retake, plus the previous topics when it is.
               'isRetake': isRetake,
               if (isRetake && previousTopics.isNotEmpty)
                 'previousTopics': previousTopics,
@@ -220,6 +203,7 @@ class FlashcardGenerationService {
       throw WorkerUnreachableException();
     }
 
+    // Decode the response body, if it parses as JSON.
     Map<String, dynamic>? body;
     try {
       body = jsonDecode(response.body) as Map<String, dynamic>;
@@ -227,10 +211,12 @@ class FlashcardGenerationService {
       body = null;
     }
 
+    // Stop if the response isn't a usable success.
     if (response.statusCode != 200 || body == null || body['items'] is! List) {
       throw WorkerResponseException(response.statusCode, body);
     }
 
+    // Turn each raw item into a FlashcardGenerationItem.
     final items = (body['items'] as List)
         .map(
           (raw) => FlashcardGenerationItem.fromJson(raw as Map<String, dynamic>),
