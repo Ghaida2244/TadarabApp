@@ -5,6 +5,7 @@ import 'enums.dart';
 /// A single flashcard. Stored at
 /// users/{uid}/flashcardSessions/{sessionId}/flashcards/{flashcardId}.
 class Flashcard {
+  /// Builds a flashcard from its fields.
   Flashcard({
     required this.flashcardId,
     required this.frontText,
@@ -25,8 +26,7 @@ class Flashcard {
   final String backText;
 
   /// Whether the student has marked this "I Know It" or "Needs Review".
-  /// Null until the student flips and rates the card for the first time —
-  /// also reset to null by Retake, since it must return to an unset state.
+  /// Null until rated for the first time, and reset to null by a retake.
   final ReviewStatus? reviewStatus;
 
   /// Excerpt/location in the source material this flashcard was grounded in.
@@ -35,19 +35,19 @@ class Flashcard {
   /// Owning flashcard session's ID (foreign key to FlashcardSession).
   final String sessionId;
 
-  /// This card's position within its session's deck. Not in the Attributes
-  /// Dictionary Table — an approved deviation. Firestore doesn't preserve
-  /// document insertion order, but Resume must reopen the deck in its
-  /// original stored order and Retake must persist a freshly-shuffled order,
-  /// so an explicit, independently-updatable position field is required.
+  /// This card's position within its session's deck. Needed because
+  /// Firestore does not preserve document insertion order, but Resume
+  /// and Retake each need a specific, independently-settable order.
   final int cardIndex;
 
+  /// Builds a flashcard from a Firestore document.
   factory Flashcard.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
     return Flashcard(
       flashcardId: doc.id,
       frontText: data['frontText'] as String,
       backText: data['backText'] as String,
+      // Convert the stored review status text to its enum value, if set.
       reviewStatus: (data['reviewStatus'] as String?) == null
           ? null
           : ReviewStatusJson.fromJson(data['reviewStatus'] as String),
@@ -57,6 +57,7 @@ class Flashcard {
     );
   }
 
+  /// Returns this flashcard's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
       'frontText': frontText,
@@ -68,14 +69,17 @@ class Flashcard {
     };
   }
 
+  /// Returns a copy with a new review status and/or card index.
   Flashcard copyWith({ReviewStatus? Function()? reviewStatus, int? cardIndex}) {
     return Flashcard(
       flashcardId: flashcardId,
       frontText: frontText,
       backText: backText,
+      // Apply the new review status if given, otherwise keep the current one.
       reviewStatus: reviewStatus == null ? this.reviewStatus : reviewStatus(),
       sourceLocation: sourceLocation,
       sessionId: sessionId,
+      // Apply the new card index if given, otherwise keep the current one.
       cardIndex: cardIndex ?? this.cardIndex,
     );
   }
