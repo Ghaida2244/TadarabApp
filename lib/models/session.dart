@@ -10,6 +10,9 @@ import 'enums.dart';
 /// SessionMaterial (session-to-material) is likewise not a separate
 /// collection: [materialIds] holds that relationship as a plain list.
 abstract class Session {
+  /// Builds a session's shared fields. Defaults [rootSessionId] to
+  /// [sessionId] when not given, which is correct for a brand-new
+  /// original session.
   Session({
     required this.sessionId,
     required this.createdAt,
@@ -61,10 +64,8 @@ abstract class Session {
   /// IDs of the StudyMaterial documents this session was generated from.
   final List<String> materialIds;
 
-  /// The original session's own id — every retake of it (and the original
-  /// itself) shares this value, so they can be grouped without a
-  /// `rootSessionId`-aware Firestore query. Defaults to [sessionId] when not
-  /// given, which is exactly correct for a brand-new original session.
+  /// The original session's own id. Every retake of it, and the original
+  /// itself, shares this value, so they can be grouped together.
   final String rootSessionId;
 
   /// 0 for the original session, 1/2/3/... for each successive retake of
@@ -74,29 +75,30 @@ abstract class Session {
   /// The session this one was retaken from; null for an original session.
   final String? retakeOfSessionId;
 
-  /// Short topic strings the Worker reported this session's generated
-  /// content actually covered — sent back as `previousTopics` on a future
-  /// retake of this same session (see [FlashcardSessionService.retake] /
-  /// [QuizSessionService.retakeSession]) so the Worker can vary phrasing
-  /// instead of repeating itself. Empty for a session generated before this
-  /// field existed.
+  /// Topics the generation service reported this session's content
+  /// actually covered, sent back as `previousTopics` on a future retake.
+  /// Empty for a session generated before this field existed.
   final List<String> coveredTopics;
 
   /// Shared fields common to both QuizSession and FlashcardSession documents.
   /// Subclasses spread this into their own toFirestore() map.
   Map<String, dynamic> sharedFieldsToFirestore() {
     return {
+      // Timestamps and completion state.
       'createdAt': Timestamp.fromDate(createdAt),
       'completedAt': completedAt == null
           ? null
           : Timestamp.fromDate(completedAt!),
       'earnedPoints': earnedPoints,
       'isSessionCompleted': isSessionCompleted,
+      // Generation settings.
       'difficultyLevels': difficultyLevels.map((d) => d.toJson()).toList(),
       'customPrompt': customPrompt,
+      // Ownership and source materials.
       'email': email,
       'courseId': courseId,
       'materialIds': materialIds,
+      // Retake-chain fields.
       'rootSessionId': rootSessionId,
       'retakeNumber': retakeNumber,
       'retakeOfSessionId': retakeOfSessionId,
@@ -105,39 +107,23 @@ abstract class Session {
   }
 }
 
-/// "Original" for the first session in a retake chain, "Retake N" for every
-/// session retaken from it — the small label shown on each session card now
-/// that a Retake creates a new session instead of overwriting the old one.
-/// Use [sessionCardRetakeLabel] when actually deciding what (if anything)
-/// to show on a session card — a plain [retakeNumber] of 0 alone doesn't
-/// distinguish "the original of a chain with retakes" from "a session
-/// that's never been retaken," which should show nothing at all.
+/// Returns "Original" for the first session in a retake chain, or
+/// "Retake N" for a session retaken from it. Use [sessionCardRetakeLabel]
+/// to decide whether a card should show this at all.
 String sessionRetakeLabel(int retakeNumber) =>
     retakeNumber == 0 ? 'Original' : 'Retake $retakeNumber';
 
-/// The retake-chain label to show on [session]'s card within one screen's
-/// currently-loaded [sessionsInList] — or null to show no label at all.
-///
-/// A retake (`retakeNumber > 0`) always shows [sessionRetakeLabel]. An
-/// original (`retakeNumber == 0`) shows "Original" only if at least one
-/// *other* session in [sessionsInList] shares its `rootSessionId` with
-/// this session's own `sessionId` — i.e. it genuinely has a retake
-/// currently loaded; an original with none shows nothing, and the label
-/// disappears again on its own if every one of its retakes is later
-/// deleted. Computed purely from already-loaded data, so this needs no new
-/// query or index — every session already in the list the screen fetched
-/// (via `courseId`) is a candidate, same as [nextRetakeNumber]'s own group
-/// is computed from a `rootSessionId` query rather than a dedicated field.
-///
-/// An old session that predates `rootSessionId`/`retakeNumber` defaults to
-/// `retakeNumber: 0` with `rootSessionId` equal to its own `sessionId` (see
-/// [SessionFields.fromMap]) — i.e. it behaves exactly like a fresh,
-/// never-retaken original here, and correctly shows nothing.
+/// Returns the retake-chain label to show on [session]'s card, given the
+/// other sessions currently loaded in [sessionsInList], or null to show
+/// no label at all. A retake always shows its label; an original shows
+/// "Original" only if one of its retakes is also in the loaded list.
 String? sessionCardRetakeLabel(
   Session session,
   Iterable<Session> sessionsInList,
 ) {
+  // A retake always shows its own label.
   if (session.retakeNumber > 0) return sessionRetakeLabel(session.retakeNumber);
+  // An original shows "Original" only if a retake of it is also loaded.
   final hasRetakes = sessionsInList.any(
     (s) =>
         s.sessionId != session.sessionId &&
@@ -146,13 +132,11 @@ String? sessionCardRetakeLabel(
   return hasRetakes ? 'Original' : null;
 }
 
-/// The `retakeNumber` a brand-new retake of this group should use — one
-/// more than the highest `retakeNumber` already present, which always
-/// includes the original (0) and every retake made from it so far.
-/// [existingRetakeNumbersInGroup] is every session currently sharing the
-/// same [Session.rootSessionId], including the one the student pressed
-/// Retake on.
+/// Returns the retake number a brand-new retake of this group should use:
+/// one more than the highest already present in
+/// [existingRetakeNumbersInGroup].
 int nextRetakeNumber(Iterable<int> existingRetakeNumbersInGroup) {
+  // Tracks the highest retake number seen so far.
   var highest = 0;
   for (final n in existingRetakeNumbersInGroup) {
     if (n > highest) highest = n;
@@ -160,8 +144,10 @@ int nextRetakeNumber(Iterable<int> existingRetakeNumbersInGroup) {
   return highest + 1;
 }
 
-/// Reads the fields shared by every Session subtype out of a document.
+/// Holds the fields shared by every Session subtype, read out of a
+/// Firestore document.
 class SessionFields {
+  /// Builds the shared fields from already-read values.
   SessionFields({
     required this.createdAt,
     required this.completedAt,
@@ -178,23 +164,48 @@ class SessionFields {
     required this.coveredTopics,
   });
 
+  /// When the session was created.
   final DateTime createdAt;
+
+  /// When the session was completed; null while still in progress.
   final DateTime? completedAt;
+
+  /// Points earned in this session.
   final int earnedPoints;
+
+  /// Whether the session has been completed.
   final bool isSessionCompleted;
+
+  /// Difficulty/difficulties requested for this session's generated content.
   final List<DifficultyLevel> difficultyLevels;
+
+  /// Optional custom prompt supplied by the student for generation.
   final String? customPrompt;
+
+  /// Owning student's email.
   final String email;
+
+  /// Course this session's materials belong to.
   final String courseId;
+
+  /// IDs of the materials this session was generated from.
   final List<String> materialIds;
+
+  /// The original session's own id, shared by it and every retake of it.
   final String rootSessionId;
+
+  /// 0 for the original session, 1/2/3... for each successive retake.
   final int retakeNumber;
+
+  /// The session this one was retaken from; null for an original session.
   final String? retakeOfSessionId;
+
+  /// Topics this session's generated content actually covered.
   final List<String> coveredTopics;
 
-  /// [sessionId] is the document's own id (not read from [data]) — needed
-  /// so an old document that predates `rootSessionId` can default it to
-  /// its own id, per [Session.rootSessionId]'s doc comment.
+  /// Builds the shared fields by reading them out of a Firestore
+  /// document's data. [sessionId] is the document's own id, used to
+  /// default [rootSessionId] when a document predates that field.
   factory SessionFields.fromMap(Map<String, dynamic> data, {required String sessionId}) {
     return SessionFields(
       createdAt: (data['createdAt'] as Timestamp).toDate(),
@@ -214,33 +225,25 @@ class SessionFields {
   }
 }
 
-/// Reads `coveredTopics` from a session document — an empty list for a
-/// document that predates this field, or whose value isn't a list, rather
-/// than throwing. Only `String` entries survive, same safety rule as
-/// [parseCoveredTopics] (generation_topics.dart) applies to the Worker's
-/// own response.
+/// Reads `coveredTopics` from a session document. Returns an empty list
+/// for a document that predates this field, or whose value isn't usable.
 List<String> _readCoveredTopics(Map<String, dynamic> data) {
   final raw = data['coveredTopics'];
   if (raw is! List) return const [];
   return raw.whereType<String>().toList();
 }
 
-/// A safe stand-in for a session whose stored difficulty can't be read —
-/// picked because it's the Setup screen's own default selection.
+/// The default difficulty used when a session's stored difficulty can't
+/// be read, matching the Setup screen's own default selection.
 const List<DifficultyLevel> _fallbackDifficultyLevels = [DifficultyLevel.medium];
 
-/// Reads `difficultyLevels` (current shape: a list) from a session document.
-///
-/// Never throws: an old document that predates this field (e.g. one
-/// hand-created directly in the Firebase console before the
-/// difficultyLevel -> difficultyLevels rename) may have it missing, empty,
-/// or holding a value that no longer matches a [DifficultyLevel] — any of
-/// those fall back to [_fallbackDifficultyLevels] instead of crashing the
-/// whole screen that's reading this session. This is a display fallback,
-/// not a fix for the document itself — a stored session showing "Medium"
-/// this way should still be corrected or deleted at the data level.
+/// Reads `difficultyLevels` from a session document. Falls back to
+/// [_fallbackDifficultyLevels] instead of throwing when the field is
+/// missing, empty, or holds a value that no longer matches a
+/// [DifficultyLevel].
 List<DifficultyLevel> _readDifficultyLevels(Map<String, dynamic> data) {
   final raw = data['difficultyLevels'] as List?;
+  // Fall back when the field is missing or empty.
   if (raw == null || raw.isEmpty) return _fallbackDifficultyLevels;
   try {
     final parsed = raw
@@ -248,6 +251,7 @@ List<DifficultyLevel> _readDifficultyLevels(Map<String, dynamic> data) {
         .toList();
     return parsed.isEmpty ? _fallbackDifficultyLevels : parsed;
   } catch (_) {
+    // Fall back when a stored value no longer matches a known level.
     return _fallbackDifficultyLevels;
   }
 }

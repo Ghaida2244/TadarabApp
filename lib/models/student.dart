@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Deliberately has no password field: Firebase Auth owns credentials, so
 /// storing one here would duplicate a secret we don't need and shouldn't hold.
 class Student {
+  /// Builds a student from its fields.
   Student({
     required this.uid,
     required this.email,
@@ -52,6 +53,7 @@ class Student {
   /// Paired with [currentStreak] — see lib/services/streak_service.dart.
   final DateTime? lastStudyDate;
 
+  /// Builds a student from a Firestore document.
   factory Student.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
     return Student(
@@ -67,6 +69,7 @@ class Student {
     );
   }
 
+  /// Returns this student's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
       'email': email,
@@ -82,6 +85,7 @@ class Student {
     };
   }
 
+  /// Returns a copy with a new streak and/or last study date.
   Student copyWith({int? currentStreak, DateTime? lastStudyDate}) {
     return Student(
       uid: uid,
@@ -91,7 +95,9 @@ class Student {
       currentRank: currentRank,
       reminderTime: reminderTime,
       reminderEnabled: reminderEnabled,
+      // Apply the new streak if given, otherwise keep the current one.
       currentStreak: currentStreak ?? this.currentStreak,
+      // Apply the new last study date if given, otherwise keep the current one.
       lastStudyDate: lastStudyDate ?? this.lastStudyDate,
     );
   }
