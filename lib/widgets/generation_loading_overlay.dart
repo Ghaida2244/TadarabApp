@@ -4,26 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../models/enums.dart';
 
-/// Builds the fixed line shown under a [GenerationLoadingOverlay]'s
-/// rotating messages — "Aiming for {count} {noun} · {difficulties}" — in
-/// one place, so Quiz and Flashcards can't drift apart on its format
-/// again; each caller passes only [count], [noun] (e.g. "questions" or
-/// "flashcards") and its own selected [difficulties].
-///
-/// [difficulties] always renders in the fixed easy/medium/hard order (via
-/// [DifficultyLevel.values], not whatever order the caller's own set
-/// happens to iterate in), lowercase, joined with ", " — e.g. "easy",
-/// "easy, medium", "easy, medium, hard". [noun] is passed in exactly as
-/// the caller wants it rendered (already pluralized) since the real
-/// minimum selectable count is 5 — a count of 1 can't currently occur,
-/// but is rendered without crashing (just without a singular/plural
-/// distinction, which this helper has no way to apply to an opaque noun
-/// string).
+/// Returns the fixed line shown under a [GenerationLoadingOverlay]'s
+/// rotating messages, e.g. "Aiming for 10 questions · easy, medium".
+/// [difficulties] always renders in the fixed easy/medium/hard order,
+/// lowercase, regardless of the order the caller's own set iterates in.
+/// [noun] is rendered exactly as the caller passes it, already
+/// pluralized, since this helper has no way to pluralize an opaque
+/// string itself.
 String buildGenerationFixedLine({
   required int count,
   required String noun,
   required Set<DifficultyLevel> difficulties,
 }) {
+  // Put the selected difficulties in the fixed easy/medium/hard order.
   final orderedDifficulties = DifficultyLevel.values
       .where(difficulties.contains)
       .map((d) => d.name)
@@ -32,10 +25,10 @@ String buildGenerationFixedLine({
 }
 
 /// The wording one [GenerationLoadingOverlay] rotates through. Kept
-/// separate from the overlay itself so the same screen can be reused for a
-/// future Retake flow with different wording — see NOTE 8 — without
-/// touching the overlay's own timer/fade logic.
+/// separate from the overlay itself so a caller can reuse the overlay
+/// with different wording without touching its own timer/fade logic.
 class GenerationLoadingConfig {
+  /// Builds the overlay's wording.
   const GenerationLoadingConfig({
     required this.sentence,
     required this.tip,
@@ -48,22 +41,20 @@ class GenerationLoadingConfig {
   /// The rotating line alternated with [sentence], e.g. a study tip.
   final String tip;
 
-  /// Replaces the sentence/tip rotation once [GenerationLoadingOverlay]'s
-  /// `longWaitThreshold` elapses, and stays — the rotation never resumes.
+  /// Replaces the sentence/tip rotation once the long-wait threshold
+  /// elapses, and stays; the rotation never resumes.
   final String longWaitMessage;
 }
 
-/// The full-screen, light-navy overlay shown while a quiz or flashcard set
-/// is being generated. [sentence] and [tip] (from [config]) alternate with
-/// a fade every [rotationInterval]; after [longWaitThreshold] the rotation
-/// is replaced by [GenerationLoadingConfig.longWaitMessage] for good, in
-/// case generation is taking unusually long. [fixedLine] (e.g. "Aiming for
-/// 10 questions · easy") sits below the rotating text and never changes.
-///
-/// Both timers are cancelled in [dispose] — removing this widget from the
-/// tree (e.g. because generation finished or failed) stops them for good,
-/// so neither fires `setState` after disposal.
+/// The full-screen overlay shown while a quiz or flashcard set is being
+/// generated. Its sentence and tip alternate with a fade every
+/// [rotationInterval]; after [longWaitThreshold] the rotation is
+/// replaced by [GenerationLoadingConfig.longWaitMessage] for good, in
+/// case generation is taking unusually long. [fixedLine] sits below the
+/// rotating text and never changes. Returns a `Positioned.fill`, so it
+/// must be placed inside a `Stack`.
 class GenerationLoadingOverlay extends StatefulWidget {
+  /// Builds the overlay.
   const GenerationLoadingOverlay({
     super.key,
     required this.config,
@@ -72,7 +63,10 @@ class GenerationLoadingOverlay extends StatefulWidget {
     this.longWaitThreshold = const Duration(seconds: 45),
   });
 
+  /// The wording this overlay rotates through.
   final GenerationLoadingConfig config;
+
+  /// The settings line shown below the rotating text; never changes.
   final String fixedLine;
 
   /// How often the sentence/tip rotation flips. Exposed so tests can drive
@@ -90,20 +84,26 @@ class GenerationLoadingOverlay extends StatefulWidget {
       _GenerationLoadingOverlayState();
 }
 
+/// Holds [GenerationLoadingOverlay]'s rotation and timer state.
 class _GenerationLoadingOverlayState extends State<GenerationLoadingOverlay> {
+  /// Whether the tip, rather than the sentence, is currently shown.
   bool _showingTip = false;
+
+  /// Whether the long-wait message has replaced the rotation.
   bool _longWait = false;
+
+  /// Flips the sentence/tip rotation on a schedule.
   Timer? _rotationTimer;
+
+  /// Fires once, to switch to the long-wait message.
   Timer? _longWaitTimer;
 
-  // A plain sentence/tip toggle only has two possible keys, so alternating
-  // between them repeats a key while its *previous* occurrence may still
-  // be mid-fade-out in AnimatedSwitcher — a documented AnimatedSwitcher
-  // pitfall where reusing a key for an incoming child clashes with that
-  // same key's still-animating outgoing child. Counting every rotation
-  // instead gives each transition a genuinely unique key.
+  /// Counts every rotation, giving each message transition a unique key
+  /// (a plain two-value toggle would reuse a key while its previous
+  /// occurrence is still mid-fade-out).
   int _tick = 0;
 
+  /// Starts the rotation timer and the long-wait timer.
   @override
   void initState() {
     super.initState();
@@ -116,8 +116,7 @@ class _GenerationLoadingOverlayState extends State<GenerationLoadingOverlay> {
     });
     _longWaitTimer = Timer(widget.longWaitThreshold, () {
       if (!mounted) return;
-      // The long-wait message replaces the rotation for good — stop the
-      // rotation timer too, rather than let it keep ticking uselessly.
+      // Stop the rotation timer too, rather than let it keep ticking.
       _rotationTimer?.cancel();
       setState(() {
         _longWait = true;
@@ -126,6 +125,8 @@ class _GenerationLoadingOverlayState extends State<GenerationLoadingOverlay> {
     });
   }
 
+  /// Cancels both timers so neither fires after the widget leaves the
+  /// tree.
   @override
   void dispose() {
     _rotationTimer?.cancel();
@@ -133,6 +134,8 @@ class _GenerationLoadingOverlayState extends State<GenerationLoadingOverlay> {
     super.dispose();
   }
 
+  /// Builds the spinner, the currently showing message, and the fixed
+  /// line.
   @override
   Widget build(BuildContext context) {
     final message = _longWait

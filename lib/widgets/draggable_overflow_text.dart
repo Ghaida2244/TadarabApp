@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// A `ScrollBehavior` that never draws a scrollbar — used so the drag-
-/// scroll area never shows one, regardless of platform defaults.
+/// A `ScrollBehavior` that hides the scrollbar, so the drag-scroll area
+/// looks like plain text.
 class _NoScrollbarBehavior extends ScrollBehavior {
   @override
   Widget buildScrollbar(
@@ -11,27 +11,19 @@ class _NoScrollbarBehavior extends ScrollBehavior {
   ) => child;
 }
 
-/// Text that scrolls horizontally via a normal, user-driven drag when it's
-/// wider than the space it's given — no automatic movement, no `Timer`, no
-/// `AnimationController`. When the text already fits, it's fully static:
-/// no scroll view is introduced at all, and nothing listens for scroll
-/// events.
-///
-/// Reuses the same measurement technique as `ScrollableTitlePill` (a
-/// `GlobalKey` + `RenderBox` read in a post-frame callback, not a
-/// `LayoutBuilder`) — not the widget itself, since `ScrollableTitlePill`
-/// also imposes its own pill container (background/padding/radius), which
-/// would change the look of all three real callers here. This widget adds
-/// no container of its own; callers keep their existing chip styling
-/// untouched and just drop this in for the text line.
-///
-/// `LayoutBuilder` is avoided because this widget's real callers all sit
-/// inside a `Column` with no fixed height, and a `LayoutBuilder` placed
-/// inside such an unbounded-height ancestor throws under the
-/// `IntrinsicHeight`-style dry-layout queries used elsewhere in this app
-/// (see `ScrollableTitlePill`'s own doc comment for the concrete failure
-/// this avoids).
+/// Text that scrolls horizontally by a normal user drag when it's wider
+/// than the space it's given, with no automatic movement. Fully static
+/// when the text already fits, with no scroll view introduced at all.
+/// Reuses `ScrollableTitlePill`'s own measurement technique rather than
+/// that widget itself, since `ScrollableTitlePill` also imposes its own
+/// pill container, which would change this widget's callers' existing
+/// chip styling. Measures through a `GlobalKey`/`RenderBox` read after
+/// layout rather than a `LayoutBuilder`, since this widget's callers sit
+/// inside an unbounded-height `Column` where a `LayoutBuilder` throws
+/// during a dry-layout pass.
 class DraggableOverflowText extends StatefulWidget {
+  /// Builds the text, fading into [fadeColor] at the trailing edge when
+  /// it overflows.
   const DraggableOverflowText({
     super.key,
     required this.text,
@@ -39,26 +31,38 @@ class DraggableOverflowText extends StatefulWidget {
     required this.fadeColor,
   });
 
+  /// The text to show.
   final String text;
+
+  /// The text's style.
   final TextStyle style;
 
-  /// The color the trailing-edge "more to scroll" hint fades *into* —
-  /// should match the chip's own background so the gradient reads as a
-  /// soft edge, not a visible seam against it.
+  /// The color the trailing-edge fade hint fades into; should match the
+  /// caller's own background so the gradient reads as a soft edge.
   final Color fadeColor;
 
   @override
   State<DraggableOverflowText> createState() => _DraggableOverflowTextState();
 }
 
+/// Holds [DraggableOverflowText]'s measurement and scroll state.
 class _DraggableOverflowTextState extends State<DraggableOverflowText> {
+  /// Keys the invisible sizing box used to read the available width.
   final _measureKey = GlobalKey();
+
+  /// Drives and observes the horizontal drag scroll.
   final _scrollController = ScrollController();
 
+  /// The text's measured natural width.
   late double _textWidth;
+
+  /// The width the parent actually offers, once known.
   double? _availableWidth;
+
+  /// Whether the trailing-edge fade hint should currently show.
   bool _hasMoreToScroll = false;
 
+  /// Returns the text's natural width at its given style.
   double _measure() {
     final painter = TextPainter(
       text: TextSpan(text: widget.text, style: widget.style),
@@ -75,10 +79,9 @@ class _DraggableOverflowTextState extends State<DraggableOverflowText> {
     WidgetsBinding.instance.addPostFrameCallback(_checkAvailableWidth);
   }
 
-  // Same fix as ScrollableTitlePill's own didUpdateWidget: a caller whose
-  // text resolves or changes after the first build (the Quiz chips'
-  // sourceLocation can arrive from an async fetch) must have this
-  // re-measured, not keep using a cached measurement of stale text.
+  /// Re-measures the text whenever it or its style change, so a caller
+  /// whose text resolves asynchronously after the first build does not
+  /// keep using a stale measurement.
   @override
   void didUpdateWidget(covariant DraggableOverflowText oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -88,6 +91,8 @@ class _DraggableOverflowTextState extends State<DraggableOverflowText> {
     }
   }
 
+  /// Reads the sizing box's actual width and updates whether there is
+  /// more to scroll.
   void _checkAvailableWidth(Duration _) {
     if (!mounted) return;
     final box = _measureKey.currentContext?.findRenderObject() as RenderBox?;
@@ -96,13 +101,12 @@ class _DraggableOverflowTextState extends State<DraggableOverflowText> {
     if (_availableWidth == width) return;
     setState(() {
       _availableWidth = width;
-      // True from the very start whenever there's real overflow — the
-      // scroll position is always 0 at this point, so there's always
-      // more ahead; the listener below takes over once the user drags.
+      // True at the scroll position's start whenever the text overflows.
       _hasMoreToScroll = _textWidth > width;
     });
   }
 
+  /// Updates whether there is more to scroll as the student drags.
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
@@ -112,6 +116,7 @@ class _DraggableOverflowTextState extends State<DraggableOverflowText> {
     }
   }
 
+  /// Whether the text is wider than the available space.
   bool get _needsScroll => _availableWidth != null && _textWidth > _availableWidth!;
 
   @override
@@ -121,6 +126,8 @@ class _DraggableOverflowTextState extends State<DraggableOverflowText> {
     super.dispose();
   }
 
+  /// Builds the plain text, or the scrollable version with its fade
+  /// hint when it does not fit.
   @override
   Widget build(BuildContext context) {
     final text = Text(
