@@ -3,12 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../utils/rank.dart';
 
 /// Draws the rank glyph: the same five-pointed star for every tier.
-///
-/// The handoff's "unique" set (a bespoke SVG path per tier) was used
-/// originally, hand-translated into a [Path] and painted at the requested
-/// size; the design's other icon set — a single star for every tier — is
-/// now the one in use instead, drawn from the former tier 7 glyph.
 class RankIcon extends StatelessWidget {
+  /// Builds the glyph for [tier] at [size].
   const RankIcon({
     super.key,
     required this.tier,
@@ -20,16 +16,17 @@ class RankIcon extends StatelessWidget {
   /// 1-based tier number, as carried by [Rank.tier].
   final int tier;
 
-  /// Stroke colour, and fill colour when [filled].
+  /// Stroke color, and fill color when [filled].
   final Color color;
 
   /// Width and height to paint at; the glyph scales from its 24×24 box.
   final double size;
 
-  /// Whether the glyph is solid. The design fills a rank the student has
-  /// reached and outlines one they haven't (`fill: 'none'`).
+  /// Whether the glyph is solid. A rank the student has reached is
+  /// filled; one they haven't is outlined only.
   final bool filled;
 
+  /// Builds the fixed-size box the glyph paints into.
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -45,18 +42,25 @@ class RankIcon extends StatelessWidget {
   }
 }
 
-/// Paints one tier's glyph, scaled from the design's 24×24 viewBox.
+/// Paints one tier's glyph, scaled from its 24×24 coordinate space.
 class _RankIconPainter extends CustomPainter {
+  /// Builds the painter for [tier].
   const _RankIconPainter({
     required this.tier,
     required this.color,
     required this.filled,
   });
 
+  /// 1-based tier number, passed through to [rankIconPath].
   final int tier;
+
+  /// Stroke color, and fill color when [filled].
   final Color color;
+
+  /// Whether to fill the glyph, not just stroke it.
   final bool filled;
 
+  /// Scales to [size] and strokes (and, when [filled], fills) the glyph.
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.shortestSide / 24.0;
@@ -72,7 +76,6 @@ class _RankIconPainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        // The design's stroke-width:2 in the same 24-unit space.
         ..strokeWidth = 2
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round,
@@ -81,6 +84,7 @@ class _RankIconPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Repaints when the tier, color, or fill state changes.
   @override
   bool shouldRepaint(_RankIconPainter oldDelegate) =>
       oldDelegate.tier != tier ||
@@ -88,13 +92,10 @@ class _RankIconPainter extends CustomPainter {
       oldDelegate.filled != filled;
 }
 
-/// The glyph for [tier] as a [Path] in the design's 24×24 coordinate space —
-/// the same five-pointed star for every tier (the former tier 7 glyph).
-///
-/// Public so the icon can be unit-tested without a canvas. [tier] is
-/// accepted but otherwise unused — kept so callers never need to special-
-/// case a tier number, and so an out-of-range tier still degrades to the
-/// star rather than throwing.
+/// Returns the glyph for [tier] as a [Path] in a 24×24 coordinate space:
+/// the same five-pointed star for every tier. Public so the icon can be
+/// unit-tested without a canvas. [tier] is accepted but unused: every
+/// tier gets the same star, and an out-of-range tier does not throw.
 Path rankIconPath(int tier) {
   return Path()
     ..moveTo(12, 4)

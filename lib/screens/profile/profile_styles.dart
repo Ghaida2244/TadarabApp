@@ -2,20 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 
-/// Text styles used only by the Profile section's screens.
-///
-/// Local rather than added to `AppTypography` for the same reason the
-/// Calendar's `calendar_styles.dart` is: that file is shared and frozen
-/// after Phase B, and a change to it needs review from all four members.
-/// Every colour here still comes from the shared [AppColors] (rank colours
-/// excepted — they live in `lib/utils/rank.dart` as rank data), and every
-/// style names Nunito explicitly.
-///
-/// Sizes, weights and letter-spacings come from
-/// `docs/mockups/design-handoff_profile/.../Tadarab Phase 3b - Profile.dc.html`.
+/// Text styles used only by the Profile section's screens. Kept here
+/// instead of in `AppTypography` because only Profile screens use them.
+/// Every style names Nunito explicitly; every color either comes from
+/// the shared [AppColors] or is passed in by the caller (a rank's own
+/// color, from `lib/utils/rank.dart`).
 class ProfileText {
   const ProfileText._();
 
+  /// Builds a Nunito text style, defaulting to navy when no [color] is
+  /// given.
   static TextStyle _nunito(
     double size,
     FontWeight weight, {
@@ -119,8 +115,8 @@ class ProfileText {
   static TextStyle get rankUntilNext =>
       _nunito(12, FontWeight.w800, color: AppColors.disabledMuted);
 
-  /// The "CURRENT" pill. Hidden by default, per the design's own prop —
-  /// kept so turning it on is a one-line change.
+  /// The "CURRENT" pill. Only rendered when `kShowCurrentRankBadge` is
+  /// true; kept so turning it on is a one-line change.
   static TextStyle get rankBadge => _nunito(
     10,
     FontWeight.w900,
@@ -232,17 +228,19 @@ class ProfileText {
       _nunito(10, FontWeight.w900, letterSpacing: 0.3);
 }
 
-/// Colours the Profile section needs that the shared [AppColors] lacks.
-/// Kept local for the same frozen-shared-file reason as [ProfileText].
+/// Colors the Profile section needs that the shared [AppColors] lacks.
+/// All three are unique values with no equivalent already in
+/// `AppColors`; kept here because only Profile screens use them.
 class ProfileColors {
   const ProfileColors._();
 
-  /// The Log Out button's tinted fill and border (`#FFF2F3` / `#FFD3D5`).
+  /// The Log Out button's tinted fill.
   static const Color logOutFill = Color(0xFFFFF2F3);
+
+  /// The Log Out button's border.
   static const Color logOutBorder = Color(0xFFFFD3D5);
 
-  /// The muted ink the design uses for a locked or not-yet-reached row
-  /// (`#7A80A6` exists as textSecondary; this is the dimmer `#3A4070` used
-  /// for the current rank's status line).
+  /// The ink for the current rank's "IN PROGRESS" status line, dimmer
+  /// than `AppColors.textSecondary`.
   static const Color statusCurrent = Color(0xFF3A4070);
 }

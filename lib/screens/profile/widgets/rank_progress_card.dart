@@ -12,6 +12,7 @@ import 'profile_header.dart';
 /// Everything is derived from [points] through `rankForPoints` — the stored
 /// `Student.currentRank` is deliberately not read (see `lib/utils/rank.dart`).
 class RankProgressCard extends StatelessWidget {
+  /// Builds the card for the student's current [points].
   const RankProgressCard({
     super.key,
     required this.points,
@@ -21,8 +22,11 @@ class RankProgressCard extends StatelessWidget {
   /// The student's total points; null while the document is loading.
   final int? points;
 
+  /// Called when "View Ranks" is tapped.
   final VoidCallback onViewRanks;
 
+  /// Builds the rank name/dot, the progress bar, and the points-to-next
+  /// and points-so-far lines.
   @override
   Widget build(BuildContext context) {
     final rank = rankForPoints(points);

@@ -1,19 +1,12 @@
-/// The written copy behind the three "classic" About documents — About Us,
-/// Privacy Policy and Terms of Use.
-///
-/// Started from the Profile design handoff's `DOCS` constant and since
-/// revised by the team: the handoff's wording is a draft, not a
-/// requirement, so several paragraphs were rewritten to be shorter, to use
-/// American spelling, and to describe what the app actually does (for
-/// example, Your Rights now points at Edit Profile and an email address,
-/// because there is no in-app account deletion).
-///
-/// Kept as data in one file, as the design does, so the wording can be
-/// corrected without touching a screen.
+/// The written copy behind the three plain About documents — About Us,
+/// Privacy Policy and Terms of Use. Each is a title plus an ordered list
+/// of heading-and-paragraph blocks, kept as data in this one file so the
+/// wording can be corrected without touching a screen.
 library;
 
-/// One headed block of a document.
+/// One headed block of a document: a heading and its single paragraph.
 class AboutBlock {
+  /// Builds the block.
   const AboutBlock({required this.heading, required this.body});
 
   /// The block's heading, e.g. "About Tadarab".
@@ -23,8 +16,11 @@ class AboutBlock {
   final String body;
 }
 
-/// A document reachable from the Profile screen's About section.
+/// A document reachable from the Profile screen's About section, as a
+/// title plus its ordered [AboutBlock]s. Rendered by
+/// `about_document_screen.dart`.
 class AboutDocument {
+  /// Builds the document.
   const AboutDocument({required this.title, required this.blocks});
 
   /// The title shown in the navy header.
@@ -35,9 +31,21 @@ class AboutDocument {
 }
 
 /// Which document an About row opens.
-enum AboutDocumentKind { aboutUs, learningGuide, privacyPolicy, termsOfUse }
+enum AboutDocumentKind {
+  /// Opens `AboutDocumentScreen` with [kAboutUsDocument].
+  aboutUs,
 
-/// "About Us".
+  /// Opens `LearningGuideScreen`, not `AboutDocumentScreen`.
+  learningGuide,
+
+  /// Opens `AboutDocumentScreen` with [kPrivacyPolicyDocument].
+  privacyPolicy,
+
+  /// Opens `AboutDocumentScreen` with [kTermsOfUseDocument].
+  termsOfUse,
+}
+
+/// "About Us": three blocks (About Tadarab, How It Helps, Contact Us).
 const kAboutUsDocument = AboutDocument(
   title: 'About Us',
   blocks: [
@@ -64,7 +72,8 @@ const kAboutUsDocument = AboutDocument(
   ],
 );
 
-/// "Privacy Policy".
+/// "Privacy Policy": six blocks, from the privacy commitment through to
+/// the student's own rights.
 const kPrivacyPolicyDocument = AboutDocument(
   title: 'Privacy Policy',
   blocks: [
@@ -109,7 +118,8 @@ const kPrivacyPolicyDocument = AboutDocument(
   ],
 );
 
-/// "Terms of Use".
+/// "Terms of Use": five blocks, from using the app through to changes to
+/// these terms.
 const kTermsOfUseDocument = AboutDocument(
   title: 'Terms of Use',
   blocks: [

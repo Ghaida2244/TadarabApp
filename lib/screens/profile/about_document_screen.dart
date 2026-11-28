@@ -8,16 +8,19 @@ import 'content/about_content.dart';
 import 'profile_styles.dart';
 import 'widgets/profile_header.dart';
 
-/// Renders one of the plain About documents — About Us, Privacy Policy or
-/// Terms of Use — as the design's "classic" stack of headed cards.
-///
-/// The Learning Guide uses its own richer screen instead; see
-/// `learning_guide_screen.dart`.
+/// Renders one plain About document — About Us, Privacy Policy, or Terms
+/// of Use — as a stack of headed cards, one per `AboutBlock`. The
+/// Learning Guide is a different document kind and uses its own screen;
+/// see `learning_guide_screen.dart`. Opened only from
+/// `profile_screen.dart`'s `_openDocument`.
 class AboutDocumentScreen extends StatelessWidget {
+  /// Builds the screen for [document].
   const AboutDocumentScreen({super.key, required this.document});
 
+  /// The document to render.
   final AboutDocument document;
 
+  /// Builds the header and the list of headed cards.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
