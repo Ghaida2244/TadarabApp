@@ -1,27 +1,24 @@
-/// Pure, generic grouping logic for the "Retake Stacks" design — groups a
-/// course's sessions into [SessionStack]s by shared retake-chain root,
-/// computed separately within each section (in-progress vs completed) so
-/// a stack never mixes an in-progress attempt with a completed one.
-///
-/// Generic over callbacks rather than a concrete model (Quiz's
-/// `QuizSession` or Flashcards' `FlashcardSession`), so both features can
-/// use this file without it depending on either one's models. Entirely
-/// client-side over whatever sessions the caller already loaded — no new
-/// Firestore query or index.
+/// Groups a course's sessions into SessionStacks by shared retake-chain
+/// root, computed separately within each section (in-progress vs
+/// completed) so a stack never mixes the two. Generic over callbacks
+/// rather than a concrete model, so both Quiz and Flashcards can use
+/// this file. Entirely client-side over sessions already loaded by the
+/// caller.
 library;
 
 /// One row the stacking algorithm produces for a single section: either a
-/// lone session (today's plain card) or 2+ sessions sharing the same
-/// retake-chain root (a stack). [sessions] is always latest-first and
-/// never empty.
+/// lone session or 2+ sessions sharing the same retake-chain root (a
+/// stack). [sessions] is always latest-first and never empty.
 class SessionStack<T> {
+  /// Builds a group. [sessions] must have at least one entry.
   SessionStack({required this.sessions, required this.isCompleted})
     : assert(sessions.isNotEmpty, 'A SessionStack needs at least one session');
 
+  /// This group's sessions, latest first.
   final List<T> sessions;
 
   /// Which section this group belongs to — true for "completed", false
-  /// for "in progress". A group's sessions are always all the same.
+  /// for "in progress". All sessions in a group belong to the same section.
   final bool isCompleted;
 
   /// The latest attempt — what a single card, or a collapsed stack's top
@@ -33,23 +30,14 @@ class SessionStack<T> {
   bool get isStack => sessions.length > 1;
 }
 
-/// Groups [sessions] into [SessionStack]s. See the library doc comment for
-/// the section-separation rule.
-///
-/// Ordering:
-/// - WITHIN a stack (latest first): completed attempts by [completedAt]
-///   descending (falling back to [createdAt] when null); in-progress
-///   attempts by [retakeNumber] descending (falling back to [createdAt]).
-/// - BETWEEN stacks/cards within one section: exactly the criterion the
-///   pre-stacking list already used, applied to each group's own top
-///   (already-sorted) attempt — completed by [completedAt] descending
-///   (fallback [createdAt]), in-progress by [createdAt] descending. This
-///   is deliberately NOT [retakeNumber]-aware, so introducing stacking
-///   never changes the section's overall order from before stacks existed.
-///
-/// Both comparisons fall back to each session's original position in
-/// [sessions] to break ties deterministically (list sorts aren't
-/// guaranteed stable).
+/// Groups [sessions] into [SessionStack]s, one group per section (see the
+/// library doc comment). Within a stack, attempts sort latest first:
+/// completed ones by [completedAt] descending, in-progress ones by
+/// [retakeNumber] descending. Between stacks within one section, they
+/// sort by the same rule the list used before stacking existed, not by
+/// retake number, so stacking never changes a section's overall order.
+/// Ties fall back to each session's original position, since list sorts
+/// are not guaranteed stable.
 List<SessionStack<T>> groupSessionsIntoStacks<T>({
   required List<T> sessions,
   required bool Function(T session) isCompleted,
@@ -58,12 +46,15 @@ List<SessionStack<T>> groupSessionsIntoStacks<T>({
   required DateTime Function(T session) createdAt,
   required DateTime? Function(T session) completedAt,
 }) {
+  // Builds the stacks for one section (completed or in progress).
   List<SessionStack<T>> forSection(bool completed) {
+    // Indices of this section's sessions, in their original order.
     final sectionIndices = <int>[
       for (var i = 0; i < sessions.length; i++)
         if (isCompleted(sessions[i]) == completed) i,
     ];
 
+    // Sorts two sessions within the same stack, latest first.
     int compareWithinStack(int ia, int ib) {
       final a = sessions[ia];
       final b = sessions[ib];
@@ -81,6 +72,7 @@ List<SessionStack<T>> groupSessionsIntoStacks<T>({
       return ia.compareTo(ib);
     }
 
+    // Sorts two groups by their top attempt, using the pre-stacking order.
     int compareBetweenGroups(int ia, int ib) {
       final a = sessions[ia];
       final b = sessions[ib];
@@ -96,11 +88,13 @@ List<SessionStack<T>> groupSessionsIntoStacks<T>({
       return ia.compareTo(ib);
     }
 
+    // Group this section's indices by their shared retake-chain root.
     final indicesByRoot = <String, List<int>>{};
     for (final i in sectionIndices) {
       indicesByRoot.putIfAbsent(rootSessionId(sessions[i]), () => []).add(i);
     }
 
+    // Sort each group's own sessions, then sort the groups themselves.
     final groupedIndices = indicesByRoot.values
         .map((indices) => List<int>.from(indices)..sort(compareWithinStack))
         .toList()
@@ -115,5 +109,6 @@ List<SessionStack<T>> groupSessionsIntoStacks<T>({
     ];
   }
 
+  // Combine the in-progress section's stacks with the completed section's.
   return [...forSection(false), ...forSection(true)];
 }
