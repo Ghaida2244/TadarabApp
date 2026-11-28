@@ -1,36 +1,21 @@
 import 'package:flutter/material.dart';
 
-/// The student's rank ladder: ten tiers earned purely by [totalPoints].
+/// The student's rank ladder: ten tiers earned purely by total points.
+/// Lives in `lib/utils/` rather than inside the Profile feature, since
+/// Home, Quiz and Flashcards all derive a rank too. Rank colors sit here
+/// rather than in the shared theme, since they are rank data, not a
+/// theme role.
 ///
-/// Thresholds, names and colours come from SRS Figures 109/110 and the
-/// Profile design handoff's `TIERS` table, which agree exactly.
-///
-/// Lives in `lib/utils/` rather than inside the Profile feature so any
-/// feature can derive a rank — Home, Quiz and Flashcards all have reason
-/// to. The colours sit here too rather than in `AppColors`: they are rank
-/// data, not theme roles, and `app_colors.dart` is a shared file frozen
-/// after Phase B.
-///
-/// ---
-///
-/// **INTEGRATION POINT — `Student.currentRank` is now kept in sync.**
-///
-/// Every screen derives the rank from `totalPoints` through [rankForPoints]
-/// regardless, so the displayed rank was always correct even before this
-/// was wired up. The *stored* `currentRank` field is now written alongside
-/// every `totalPoints` increment, at all three places points are ever
-/// awarded: `QuizSessionService.completeSession`,
-/// `.submitExamSession`, and `FlashcardSessionService.completeSession` (each via
-/// their own private `_pointsAndRankUpdate` helper). Because
-/// `FieldValue.increment` never reveals the resulting total, each call site
-/// reads the student's current `totalPoints` first and computes
-/// `newTotal = current + earnedPoints` itself; a missing `totalPoints`
-/// field on an existing doc reads as 0, and a failed read (or a missing
-/// student doc) simply skips the `currentRank` write for that completion —
-/// `totalPoints` itself is still written as before, and the rank, being
-/// always re-derived from it anyway, is never actually wrong for long.
+/// `Student.currentRank` is kept in sync: `QuizSessionService` and
+/// `FlashcardSessionService` write it alongside every points increment,
+/// each reading the student's current total first since
+/// `FieldValue.increment` never reveals the result. If that write ever
+/// fails or is skipped, every screen still derives the rank fresh from
+/// `totalPoints` through [rankForPoints], so the displayed rank is never
+/// actually wrong for long.
 @immutable
 class Rank {
+  /// Builds one rank tier from its fields.
   const Rank({
     required this.name,
     required this.minPoints,
@@ -70,8 +55,7 @@ class Rank {
       : '${_thousands(minPoints)} – ${_thousands(maxPoints!)} pts';
 }
 
-/// Groups digits with commas: 1450 -> "1,450". The design prints every
-/// point total this way (`toLocaleString`).
+/// Returns [value] with thousands grouped by commas, e.g. 1450 -> "1,450".
 String _thousands(int value) {
   final digits = value.abs().toString();
   final buffer = StringBuffer(value < 0 ? '-' : '');
@@ -82,9 +66,9 @@ String _thousands(int value) {
   return buffer.toString();
 }
 
-/// The ten ranks, lowest first. Contiguous: every rank's [Rank.minPoints]
-/// is exactly one more than the previous rank's [Rank.maxPoints], so no
-/// point total can fall between two ranks.
+/// The ten ranks, lowest first, contiguous: each rank's minimum is one
+/// more than the previous rank's maximum, so no total can fall between
+/// two ranks.
 const List<Rank> kRanks = [
   Rank(
     name: 'Beginner Learner',
@@ -158,12 +142,9 @@ const List<Rank> kRanks = [
   ),
 ];
 
-/// The rank [points] earns.
-///
-/// A null total (the student document hasn't loaded, or the field is
-/// missing) and any negative total both resolve to the first rank rather
-/// than throwing: a rank is decoration on a number, and a missing number
-/// should render as "Beginner Learner", never as an error.
+/// Returns the rank [points] earns. A null or negative total resolves
+/// to the first rank rather than throwing, so a missing number renders
+/// as the lowest rank instead of an error.
 Rank rankForPoints(int? points) {
   final total = (points ?? 0) < 0 ? 0 : (points ?? 0);
   // Walk down so the unbounded top rank is matched by its minimum alone.
@@ -173,18 +154,15 @@ Rank rankForPoints(int? points) {
   return kRanks.first;
 }
 
-/// The rank above [rank], or null when [rank] is already the top one.
+/// Returns the rank above [rank], or null when it is already the top one.
 Rank? nextRankAfter(Rank rank) {
   final index = kRanks.indexOf(rank);
   if (index < 0 || index >= kRanks.length - 1) return null;
   return kRanks[index + 1];
 }
 
-/// How many points [points] still needs to reach the next rank, or null at
-/// the top rank where there is nothing left to reach.
-///
-/// Never negative: a total already past the next rank's threshold would
-/// have resolved to that rank in the first place.
+/// Returns how many points [points] still needs to reach the next rank,
+/// or null at the top rank. Never negative.
 int? pointsToNextRank(int? points) {
   final total = (points ?? 0) < 0 ? 0 : (points ?? 0);
   final next = nextRankAfter(rankForPoints(total));
@@ -193,10 +171,9 @@ int? pointsToNextRank(int? points) {
   return remaining < 0 ? 0 : remaining;
 }
 
-/// How far [points] has travelled through its own rank, as 0.0–1.0.
-///
-/// The top rank has no span to measure, so it always reads as full — the
-/// design fills its bar completely and labels it "top rank".
+/// Returns how far [points] has travelled through its own rank, from
+/// 0.0 to 1.0. The top rank has no span to measure, so it always reads
+/// as full.
 double progressWithinRank(int? points) {
   final total = (points ?? 0) < 0 ? 0 : (points ?? 0);
   final rank = rankForPoints(total);
@@ -207,5 +184,5 @@ double progressWithinRank(int? points) {
   return through.clamp(0.0, 1.0);
 }
 
-/// [points] formatted the way every Profile and Ranks label prints it.
+/// Returns [points] formatted with thousands separators.
 String formatPoints(int? points) => _thousands((points ?? 0) < 0 ? 0 : points ?? 0);
