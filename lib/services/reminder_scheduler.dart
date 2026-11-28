@@ -8,25 +8,17 @@ import '../models/calendar_event.dart';
 import '../theme/app_theme.dart';
 import '../utils/event_time.dart';
 
-/// The event reminder notification's title: the event name, and — when
-/// [courseName] is given and isn't blank once trimmed — " · " followed by
-/// the course name. `"mid · IS463"`, or just `"mid"` for a standalone
-/// event. Android truncates a long title on its own; this never cuts one
-/// short itself.
+/// Returns the event reminder's title: the event name, plus the course
+/// name after " · " when [courseName] is given.
 String eventReminderTitle(String eventName, String? courseName) {
   final name = eventName.trim();
   final course = courseName?.trim() ?? '';
   return course.isEmpty ? name : '$name · $course';
 }
 
-/// The event reminder notification's body: the fixed opening sentence,
-/// followed by when [event] happens relative to the moment this reminder
-/// actually fires ([fireTime]) — "today"/"tomorrow" (both calendar-day
-/// comparisons in the device's local time zone, matching
-/// [reminderFireTime]'s own arithmetic, and neither one repeats the date —
-/// "today"/"tomorrow" already says it) or "on `<date>`" for anything
-/// further out — and the event's time, via [formatStoredTimeForDisplay].
-/// Ends with a period.
+/// Returns the event reminder's body text: a fixed opening sentence, then
+/// when [event] happens relative to [fireTime] ("today", "tomorrow", or a
+/// short date) and its time.
 String eventReminderBody(CalendarEvent event, DateTime fireTime) {
   final when = eventDateTime(event);
   final time = formatStoredTimeForDisplay(event.eventTime);
@@ -41,10 +33,8 @@ String eventReminderBody(CalendarEvent event, DateTime fireTime) {
   return "Don't forget your upcoming event on $date at $time.";
 }
 
-/// `"Nov 1"`, or `"Jan 5, 2027"` when [date] falls in a different year
-/// than [fireTime] — a short month name (every entry in [kMonthNames]
-/// happens to abbreviate to its own first three letters) plus the day
-/// number.
+/// Returns a short date string for the reminder body, like `"Nov 1"` or
+/// `"Jan 5, 2027"` when [date] falls in a different year than [fireTime].
 String _shortEventDate(DateTime date, DateTime fireTime) {
   final month = kMonthNames[date.month - 1].substring(0, 3);
   return date.year == fireTime.year
@@ -52,59 +42,43 @@ String _shortEventDate(DateTime date, DateTime fireTime) {
       : '$month ${date.day}, ${date.year}';
 }
 
-/// Notification title for the daily study reminder, exactly as the SRS
-/// specifies. Distinct from the event reminder above: this one nudges the
-/// student to study at all, not about a specific event.
+/// The daily study reminder's notification title.
 const kStudyReminderTitle = 'Time to Study!';
 
-/// Notification body for the daily study reminder, exactly as the SRS
-/// specifies.
+/// The daily study reminder's notification body.
 const kStudyReminderBody = 'Open Tadarab and continue your learning journey.';
 
-/// The notification ID reserved for the daily study reminder.
-///
-/// **Negative on purpose, and that is what makes it collision-proof.**
-/// [notificationIdFor] masks an event's hash with `& 0x7FFFFFFF`, so it can
-/// only ever return a value in `[0, 2^31-1]` — no event ID can produce a
-/// negative number, for any input. The plugin takes a bare `int id` with no
-/// validation, and Android accepts negative notification IDs and
-/// PendingIntent request codes.
-///
-/// The alternative — reserving a positive constant — would carry the same
-/// (vanishingly small) hash-collision risk that event IDs already carry
-/// against each other, and renumbering event IDs to free up a range would
-/// orphan every reminder already scheduled on a device.
+/// The fixed notification ID reserved for the daily study reminder.
+/// Negative on purpose, since [notificationIdFor] only ever returns a
+/// non-negative value, so this can never collide with an event's ID.
 const int kStudyReminderNotificationId = -1;
 
 /// Schedules and cancels the local notification for a calendar event's
-/// reminder, and the student's daily study reminder.
-///
-/// Every method is a no-op that swallows platform errors rather than
-/// throwing: a reminder is a convenience on top of the event, so failing to
-/// schedule one must never stop the event itself from being saved or
-/// deleted. Whether the notification was scheduled is reported by the
-/// return value instead, so callers can tell the student when a reminder
-/// couldn't be set.
-///
-/// Declared as a plain class (not abstract) with overridable methods so
-/// widget tests can subclass it, matching the AuthService/HomeDataService
-/// fake pattern used elsewhere.
+/// reminder, and the student's daily study reminder. Every method
+/// swallows platform errors rather than throwing, since a reminder is a
+/// convenience on top of the event it belongs to; success or failure is
+/// reported through the return value instead.
 class ReminderScheduler {
+  /// Creates the scheduler. [plugin] can be replaced during testing; the
+  /// real shared plugin is used when not given.
   ReminderScheduler({FlutterLocalNotificationsPlugin? plugin})
     : _pluginOverride = plugin;
 
+  /// A test-supplied notifications plugin; null means use the shared one.
   final FlutterLocalNotificationsPlugin? _pluginOverride;
 
+  /// The one real plugin instance shared by every scheduler.
   static final FlutterLocalNotificationsPlugin _sharedPlugin =
       FlutterLocalNotificationsPlugin();
 
+  // Returns the test override when given, otherwise the shared plugin.
   FlutterLocalNotificationsPlugin get _plugin =>
       _pluginOverride ?? _sharedPlugin;
 
+  /// Whether the plugin and time zone have already been set up.
   bool _initialized = false;
 
-  /// Android notification channel for event reminders. Created implicitly
-  /// on the first scheduled notification.
+  /// The Android notification channel for event reminders.
   static const _androidDetails = AndroidNotificationDetails(
     'event_reminders',
     'Event reminders',
@@ -114,9 +88,8 @@ class ReminderScheduler {
     color: AppColors.navy,
   );
 
-  /// Android notification channel for the daily study reminder. Separate
-  /// from the event channel so a student can silence study nudges without
-  /// losing event reminders, and vice versa.
+  /// The Android notification channel for the daily study reminder, kept
+  /// separate so a student can silence one without losing the other.
   static const _studyAndroidDetails = AndroidNotificationDetails(
     'study_reminder',
     'Daily study reminder',
@@ -126,10 +99,10 @@ class ReminderScheduler {
     color: AppColors.navy,
   );
 
-  /// Loads the timezone database and points it at the device's zone, which
-  /// `zonedSchedule` needs to fire at the right local wall-clock time
-  /// (rather than drifting by the UTC offset).
+  /// Loads the time zone database and points it at the device's zone, so
+  /// reminders fire at the right local time.
   Future<void> init() async {
+    // Skip setup when it already ran.
     if (_initialized) return;
     try {
       tz_data.initializeTimeZones();
@@ -142,12 +115,12 @@ class ReminderScheduler {
       );
       _initialized = true;
     } catch (_) {
-      // Leave _initialized false; scheduling will simply report failure.
+      // Leave initialization false; scheduling will report failure instead.
     }
   }
 
-  /// Asks for the Android 13+ POST_NOTIFICATIONS permission. Returns false
-  /// if the student declines or the platform call fails.
+  /// Asks for the Android notification permission. Returns false if the
+  /// student declines or the platform call fails.
   Future<bool> requestPermission() async {
     await init();
     if (!_initialized) return false;
@@ -163,31 +136,28 @@ class ReminderScheduler {
     }
   }
 
-  /// Schedules [event]'s reminder. Returns false — without throwing — when
-  /// the event has no usable reminder, when its fire time has already
-  /// passed, or when the platform refuses the request.
-  ///
-  /// A fire time in the past is a normal case, not an error: a student can
-  /// legitimately add an event for later today with a 1-day reminder.
-  ///
-  /// [courseName] is the linked course's display name, for the title (see
-  /// [eventReminderTitle]) — [event] only carries the course's id. Pass
-  /// null when the event has no course, or the caller can't resolve its
-  /// name; the title then falls back to just the event name.
+  /// Schedules [event]'s reminder. Returns false, without throwing, when
+  /// the event has no usable reminder, its fire time has already passed,
+  /// or the platform refuses the request. [courseName] is the linked
+  /// course's display name, used in the title; pass null when the event
+  /// has no course or the name can't be resolved.
   Future<bool> scheduleReminder(
     CalendarEvent event, {
     String? courseName,
   }) async {
+    // Work out when the reminder should fire.
     final fireTime = reminderFireTime(event);
     if (fireTime == null) return false;
 
     await init();
     if (!_initialized) return false;
 
+    // Stop if the fire time has already passed.
     final scheduled = tz.TZDateTime.from(fireTime, tz.local);
     if (!scheduled.isAfter(tz.TZDateTime.now(tz.local))) return false;
 
     try {
+      // Schedule the event reminder notification.
       await _plugin.zonedSchedule(
         id: notificationIdFor(event.eventId),
         title: eventReminderTitle(event.eventName, courseName),
@@ -204,32 +174,26 @@ class ReminderScheduler {
     }
   }
 
-  /// Cancels a previously scheduled reminder. Safe to call for an event
-  /// that never had one.
+  /// Cancels a previously scheduled event reminder. Safe to call for an
+  /// event that never had one.
   Future<void> cancelReminder(String eventId) async {
     try {
       await _plugin.cancel(id: notificationIdFor(eventId));
     } catch (_) {
-      // Nothing to do — the reminder is gone either way.
+      // Nothing to do; the reminder is gone either way.
     }
   }
 
-  /// Schedules the daily study reminder for [time], replacing any previous
-  /// one, and reports whether it was actually set.
-  ///
-  /// Repeats every day at the same wall-clock time via
-  /// `DateTimeComponents.time`. The first occurrence is today if [time] is
-  /// still ahead, otherwise tomorrow — so enabling a 9am reminder at 10am
-  /// doesn't fire immediately or wait a day to start repeating.
-  ///
-  /// Like [scheduleReminder], this never throws: a reminder that can't be
-  /// set must not stop the student's choice from being saved, so the caller
-  /// is told by the return value instead.
+  /// Schedules the daily study reminder for [time], replacing any
+  /// previous one, and reports whether it was actually set. Repeats every
+  /// day at the same time; the first occurrence is today if [time] is
+  /// still ahead, otherwise tomorrow.
   Future<bool> scheduleDailyStudyReminder(TimeOfDay time) async {
     await init();
     if (!_initialized) return false;
 
     try {
+      // Schedule the daily study reminder notification.
       await _plugin.zonedSchedule(
         id: kStudyReminderNotificationId,
         title: kStudyReminderTitle,
@@ -239,8 +203,7 @@ class ReminderScheduler {
           android: _studyAndroidDetails,
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        // What makes it daily rather than one-shot: the plugin re-fires it
-        // whenever the clock next matches this time-of-day.
+        // Makes it repeat daily instead of firing only once.
         matchDateTimeComponents: DateTimeComponents.time,
       );
       return true;
@@ -254,11 +217,11 @@ class ReminderScheduler {
     try {
       await _plugin.cancel(id: kStudyReminderNotificationId);
     } catch (_) {
-      // Nothing to do — the reminder is gone either way.
+      // Nothing to do; the reminder is gone either way.
     }
   }
 
-  /// The next moment the clock reads [time], today or tomorrow.
+  /// Returns the next moment the clock reads [time], today or tomorrow.
   tz.TZDateTime _nextOccurrenceOf(TimeOfDay time) {
     final now = tz.TZDateTime.now(tz.local);
     var next = tz.TZDateTime(
@@ -269,16 +232,13 @@ class ReminderScheduler {
       time.hour,
       time.minute,
     );
+    // Push to tomorrow when today's occurrence has already passed.
     if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
     return next;
   }
 }
 
-/// Maps a Firestore document ID onto the 32-bit int the notification APIs
-/// use for IDs, so an event's reminder can be cancelled later without
-/// storing a second identifier alongside it.
-///
-/// `hashCode` is not stable across runs for arbitrary objects, but *is*
-/// defined for String by its contents, which is what makes this usable as
-/// a persistent handle. Masked to stay positive and within 32 bits.
+/// Returns a fixed notification ID for an event, derived from its
+/// document ID, so a reminder can be cancelled later without storing a
+/// second identifier alongside it.
 int notificationIdFor(String eventId) => eventId.hashCode & 0x7FFFFFFF;
