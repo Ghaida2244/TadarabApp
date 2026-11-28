@@ -1,31 +1,19 @@
 import 'package:flutter/widgets.dart';
 
-/// Wraps [child] — typically a whole screen's `Scaffold.body` — so tapping
-/// any empty area of it dismisses the keyboard.
+/// Wraps [child], typically a whole screen's body, so tapping any empty
+/// area of it dismisses the keyboard. Needed on a screen whose footer
+/// button stays pinned over the keyboard, since nothing else on screen
+/// moves to let the student dismiss it otherwise.
 ///
-/// Used on every screen that also uses `keyboard_safe_padding.dart`'s
-/// [EdgeInsets]: once the bottom action button there stops moving above
-/// the keyboard (via `resizeToAvoidBottomInset: false`), nothing else on
-/// screen moves either, so without this there would be no way left to
-/// dismiss the keyboard other than finishing the field or backgrounding
-/// the app.
-///
-/// `behavior: HitTestBehavior.opaque` is what makes this safe to wrap
-/// around interactive content, in two ways:
-///  - It's required at all for this to work on genuinely empty space
-///    (gaps between fields, padding) — the default `deferToChild` only
-///    counts as a hit where a descendant was *also* hit, so without it a
-///    tap on truly empty space would never reach this [onTap] in the
-///    first place.
-///  - It still lets the tap reach a real descendant control underneath —
-///    a button, chip, date-picker field or text field each has its own
-///    recognizer, which wins the gesture arena for that pointer over this
-///    wrapper's, so tapping one of those fires *only* that control's own
-///    handler, never this [onTap] as well. This only ever fires for a tap
-///    that nothing else already responded to.
+/// Uses `HitTestBehavior.opaque` so a tap on genuinely empty space still
+/// reaches this widget's own tap handler, while a tap on a real control
+/// underneath (a button, field, or date picker) is still won by that
+/// control's own recognizer and never also fires this one.
 class DismissKeyboardOnTap extends StatelessWidget {
+  /// Wraps [child] with the tap-to-dismiss behavior.
   const DismissKeyboardOnTap({super.key, required this.child});
 
+  /// The screen content this wraps.
   final Widget child;
 
   @override

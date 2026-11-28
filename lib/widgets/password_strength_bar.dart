@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../validators/auth_validators.dart';
 
-/// The three-segment Weak/Medium/Strong bar shown under the Create Account
-/// password field. Purely a strength indicator — see [passwordStrength]'s
-/// doc comment for why it never affects pass/fail validation.
+/// The three-segment Weak/Medium/Strong bar shown under the Create
+/// Account password field. A cosmetic strength indicator only; see
+/// [PasswordStrength] for why it never affects pass/fail validation.
 class PasswordStrengthBar extends StatelessWidget {
+  /// Builds the bar rating [password]'s strength.
   const PasswordStrengthBar({super.key, required this.password});
 
+  /// The password being rated.
   final String password;
 
   @override
