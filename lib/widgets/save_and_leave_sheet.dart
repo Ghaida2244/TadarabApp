@@ -3,21 +3,14 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 
-/// The "Leave this session?" confirmation sheet shown when a student exits
-/// mid-session — used by both Quiz (quiz_play_screen.dart) and Flashcards
-/// (flashcard_flip_deck_screen.dart, via its own showSaveAndLeaveSheet
-/// wrapper). Quiz's own version was the source of truth for this shared
-/// widget's appearance — Flashcards' copy had drifted to larger
-/// title/body font sizes (26/w900 and 14/w700 instead of 19/w900 and
-/// 13/w700) before this was extracted.
-///
-/// Only [body] and the two callbacks vary per caller; title, colors,
-/// spacing and button sizes are fixed here so the two screens can't drift
-/// apart again. Neither button pops its own sheet — that's each caller's
-/// job via its own callback, exactly as Quiz's original did (Flashcards'
-/// original popped internally before calling back; its wrapper now does
-/// that itself, see flashcard_performance_summary_screen's sibling file).
+/// The "Leave this session?" confirmation sheet shown when a student
+/// exits mid-session, shared by Quiz and Flashcards so neither drifts
+/// from the other. Title, colors, spacing and button sizes are fixed
+/// here; only [body] and the two callbacks vary per caller. Neither
+/// button pops the sheet itself; that is each caller's own job through
+/// its own callback.
 class SaveAndLeaveSheet extends StatelessWidget {
+  /// Builds the sheet's content.
   const SaveAndLeaveSheet({
     super.key,
     required this.body,
@@ -29,7 +22,11 @@ class SaveAndLeaveSheet extends StatelessWidget {
   /// of 10 so far. We will keep this session so you can pick it up where
   /// you left off."
   final String body;
+
+  /// Called when "Save and leave" is tapped.
   final VoidCallback onSaveAndLeave;
+
+  /// Called when "Keep going" is tapped.
   final VoidCallback onKeepGoing;
 
   @override
@@ -81,10 +78,11 @@ class SaveAndLeaveSheet extends StatelessWidget {
   }
 }
 
-/// Shows [SaveAndLeaveSheet] as a modal bottom sheet, transparent-backed so
-/// the widget's own white rounded-top [Container] is the only background
-/// drawn (matches Quiz's original call exactly, rather than letting the
-/// modal itself also paint a white/rounded background behind it).
+/// Shows [SaveAndLeaveSheet] as a modal bottom sheet, transparent-backed
+/// so the sheet's own white rounded-top background is the only one
+/// drawn. Called by `quiz_play_screen.dart` directly, and by
+/// `flashcard_flip_deck_screen.dart` through a wrapper in
+/// `lib/features/flashcards/widgets/save_and_leave_sheet.dart`.
 Future<T?> showSaveAndLeaveSheetModal<T>(
   BuildContext context, {
   required String body,

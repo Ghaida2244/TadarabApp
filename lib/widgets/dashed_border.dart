@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 /// Wraps [child] with a dashed rounded-rectangle border. Flutter has no
-/// built-in dashed border, and the mockup specifically calls for one (the
-/// Today's Progress streak row's empty/locked day cells) — a solid border
-/// would be a visible approximation, not a match.
+/// built-in dashed border, so this draws one directly.
 class DashedRoundedBorder extends StatelessWidget {
+  /// Builds the border around [child].
   const DashedRoundedBorder({
     super.key,
     required this.child,
@@ -15,11 +14,22 @@ class DashedRoundedBorder extends StatelessWidget {
     this.gapWidth = 3,
   });
 
+  /// The content this border wraps.
   final Widget child;
+
+  /// The dash color.
   final Color color;
+
+  /// The corner radius.
   final double borderRadius;
+
+  /// The line thickness.
   final double strokeWidth;
+
+  /// The length of each dash.
   final double dashWidth;
+
+  /// The gap between dashes.
   final double gapWidth;
 
   @override
@@ -37,7 +47,9 @@ class DashedRoundedBorder extends StatelessWidget {
   }
 }
 
+/// Paints the dashed rounded-rectangle border for [DashedRoundedBorder].
 class _DashedBorderPainter extends CustomPainter {
+  /// Builds the painter from the border's own properties.
   _DashedBorderPainter({
     required this.color,
     required this.radius,
@@ -46,14 +58,24 @@ class _DashedBorderPainter extends CustomPainter {
     required this.gapWidth,
   });
 
+  /// The dash color.
   final Color color;
+
+  /// The corner radius.
   final double radius;
+
+  /// The line thickness.
   final double strokeWidth;
+
+  /// The length of each dash.
   final double dashWidth;
+
+  /// The gap between dashes.
   final double gapWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Build the rounded-rectangle outline to draw dashes along.
     final rect = Rect.fromLTWH(
       strokeWidth / 2,
       strokeWidth / 2,
@@ -69,7 +91,9 @@ class _DashedBorderPainter extends CustomPainter {
       ..strokeWidth = strokeWidth;
 
     for (final metric in path.computeMetrics()) {
+      // Tracks how far along this outline the drawing has reached.
       var distance = 0.0;
+      // Alternates between drawing a dash and skipping a gap.
       var drawing = true;
       while (distance < metric.length) {
         final segment = drawing ? dashWidth : gapWidth;
@@ -83,6 +107,7 @@ class _DashedBorderPainter extends CustomPainter {
     }
   }
 
+  /// Returns whether any border property changed since the last paint.
   @override
   bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) {
     return color != oldDelegate.color ||

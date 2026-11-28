@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// The red "something went wrong" banner shown on Login (wrong credentials)
-/// and Create Account (email already registered). [actions], if given, are
-/// rendered as underlined inline links below the body (e.g. "Log in
-/// instead" / "Reset password").
+/// The red "something went wrong" banner used across the app's error
+/// states. [actions], if given, are rendered as inline links below the
+/// body, e.g. "Log in instead" / "Reset password".
 class AppErrorBanner extends StatelessWidget {
+  /// Builds the banner.
   const AppErrorBanner({
     super.key,
     required this.heading,
@@ -14,12 +14,18 @@ class AppErrorBanner extends StatelessWidget {
     this.actions,
   });
 
+  /// The banner's bold heading text.
   final String heading;
+
+  /// The banner's body text.
   final String body;
+
+  /// Optional inline action links shown below the body.
   final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
+    // Fade and slide the banner in from below.
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),
