@@ -1,6 +1,6 @@
-/// Spacing and radius scale, matching the gap/padding/radius values used
-/// throughout the Phase 0/1 design handoffs.
+/// The app's gap and padding scale, smallest to largest.
 class AppSpacing {
+  /// Private; this class is never instantiated.
   AppSpacing._();
 
   static const double xs = 7;
@@ -14,6 +14,7 @@ class AppSpacing {
 
 /// Corner radii used across cards, buttons and fields.
 class AppRadius {
+  /// Private; this class is never instantiated.
   AppRadius._();
 
   /// Buttons, cards, the error/confirmation banners.
@@ -22,12 +23,14 @@ class AppRadius {
   /// Text fields.
   static const double md = 14;
 
-  /// Fully round (avatars, the circular back-button chip, pill badges).
+  /// Fully round shapes: avatars, the circular back-button chip, pill
+  /// badges.
   static const double pill = 999;
 }
 
-/// Fixed control heights used across the auth screens.
+/// Fixed control heights used across the app.
 class AppDimens {
+  /// Private; this class is never instantiated.
   AppDimens._();
 
   /// Standard text field height.
@@ -39,6 +42,6 @@ class AppDimens {
   /// Secondary (outlined) button height.
   static const double secondaryButtonHeight = 52;
 
-  /// The circular back-button chip.
+  /// The circular back-button chip's size.
   static const double backButtonSize = 40;
 }
