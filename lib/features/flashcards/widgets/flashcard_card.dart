@@ -3,45 +3,41 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/draggable_overflow_text.dart';
 
-/// Colors from `Tadarab Phase 2b - Flashcards.dc.html`'s flip-card face,
-/// not in `AppColors` (Flashcards-only, avoids touching the shared frozen
-/// theme file). Note: the design handoff's front face also has an optional
-/// "EXAMPLE" panel — see the file-level doc comment on [FlashcardCard] for
-/// why that isn't reproduced here.
+/// The "QUESTION" tag's background color.
 const _kQuestionTagBg = Color(0xFFFFE9EA);
+
+/// The "QUESTION" tag's text color.
 const _kQuestionTagInk = Color(0xFFA8141B);
+
+/// The "ANSWER" tag's background color.
 const _kAnswerTagBg = Color(0xFFE6F7EC);
+
+/// The "ANSWER" tag's text color.
 const _kAnswerTagInk = Color(0xFF15803D);
+
+/// The front face's border tint.
 const _kFrontRing = Color(0xFFEEF0FF);
+
+/// The back face's border tint.
 const _kBackRing = Color(0xFFC8EED8);
 
-// Fixed size for the navy source-location strip, so it never grows or
-// shrinks with the length of sourceLocation — both text lines are capped
-// at one line with an ellipsis instead. Deliberately narrower than the
-// card (not edge-to-edge): ~74% of the card's inner content width
-// (352 card − 40 padding = 312 inner width; 230/312 ≈ 74%), centered by
-// the surrounding Column's default center cross-axis alignment.
+/// The back face's source-location strip's fixed width. Kept narrower
+/// than the card (roughly 74% of its inner content width) and
+/// horizontally centered, rather than edge-to-edge.
 const _kSourceStripWidth = 230.0;
+
+/// The back face's source-location strip's fixed height. Both held
+/// fixed so the strip never grows or shrinks with the length of
+/// [FlashcardCard.sourceLocation]; its text is capped at one line with
+/// an ellipsis instead.
 const _kSourceStripHeight = 54.0;
 
-/// The flip card shown on both the Flip Deck (studying) and Review Pass
-/// screens (same widget, reused, per the design handoff): front shows the
-/// question, tapping flips to the answer + source location. Rating/
-/// navigation controls live outside this widget.
-///
-/// The design handoff's front face also shows an optional "EXAMPLE" panel
-/// with content distinct from the question — the [Flashcard] model (and the
-/// Worker's generation contract) has no field for that, so it's not
-/// rendered here; this is a data-model gap, not an oversight, flagged
-/// separately.
-///
-/// The back face's source-location strip is a deliberate departure from
-/// the design handoff (which, as of the current `.dc.html`, uses a light
-/// `#EEF0FF` tint with navy text and no heading) — explicitly requested:
-/// a navy strip with a white icon and two stacked lines, a dim "FIND IT IN
-/// YOUR MATERIAL" label above the bold location line, narrower than the
-/// card and horizontally centered rather than edge-to-edge.
+/// The flip card shown on both the Flip Deck and Review Pass screens:
+/// the front shows the question, tapping flips to the answer and
+/// source location. Rating and navigation controls live outside this
+/// widget.
 class FlashcardCard extends StatelessWidget {
+  /// Builds the card, showing the front or back face per [flipped].
   const FlashcardCard({
     super.key,
     required this.frontText,
@@ -51,12 +47,22 @@ class FlashcardCard extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The question text.
   final String frontText;
+
+  /// The answer text.
   final String backText;
+
+  /// Where in the material this card came from.
   final String sourceLocation;
+
+  /// Whether the back face is showing.
   final bool flipped;
+
+  /// Called when the card is tapped.
   final VoidCallback onTap;
 
+  /// Builds whichever face is current, fading and scaling between them.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -84,6 +90,7 @@ class FlashcardCard extends StatelessWidget {
     );
   }
 
+  /// Builds the question face.
   Widget _front() {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -93,7 +100,6 @@ class FlashcardCard extends StatelessWidget {
         Text(
           frontText,
           textAlign: TextAlign.center,
-          // NOTE 10: fontSize 20 / w800 (was 22 / w900).
           style: const TextStyle(
             fontFamily: 'Nunito',
             fontSize: 20,
@@ -115,6 +121,7 @@ class FlashcardCard extends StatelessWidget {
     );
   }
 
+  /// Builds the answer face, with its source-location strip.
   Widget _back() {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -124,9 +131,7 @@ class FlashcardCard extends StatelessWidget {
         Text(
           backText,
           textAlign: TextAlign.center,
-          // NOTE 10: fontSize 20 / w800 (was 22 / w900) — matches _front()'s
-          // question text style, per the existing "answer matches question
-          // style" invariant.
+          // Matches the question text's own style in _front().
           style: const TextStyle(
             fontFamily: 'Nunito',
             fontSize: 20,
@@ -192,31 +197,24 @@ class FlashcardCard extends StatelessWidget {
   }
 }
 
+/// A fixed-size face container shared by [FlashcardCard]'s front and
+/// back, so the card never changes shape when it flips.
 class _CardFace extends StatelessWidget {
+  /// Builds the face showing [child], bordered in [ringColor].
   const _CardFace({super.key, required this.child, required this.ringColor});
 
+  /// The face's content.
   final Widget child;
+
+  /// The face's border tint.
   final Color ringColor;
 
-  // The design handoff has no literal card size — the card is fluid
-  // (width:100% of its container, height auto-sized to content) in the
-  // prototype, so front/back and short/long content can render at
-  // different sizes there. This app deliberately fixes that instead (a
-  // card changing shape between front and back reads as a glitch, not a
-  // feature).
-  //
-  // Sized against the two screens that actually host this widget
-  // (flashcard_flip_deck_screen.dart / flashcard_review_pass_screen.dart):
-  // both wrap it in `Padding(all: 22)`, i.e. 44px of fixed horizontal
-  // budget regardless of device. Against the handoff's own reference
-  // phone frame (412px wide — the same reference the previous 320px size
-  // used), that leaves ~368px available. 352 is bigger than the previous
-  // 320 (per request) while keeping a 16px safety margin under that
-  // ceiling — width is the binding dimension here; the vertical budget in
-  // both screens (after their header and bottom controls) has much more
-  // room to spare even at this larger size.
+  /// The fixed width and height both faces share.
   static const double _size = 352;
 
+  /// Builds the fixed-size container, scrolling its content vertically
+  /// if it overflows; short content still centers when there is
+  /// nothing to scroll.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -234,12 +232,6 @@ class _CardFace extends StatelessWidget {
           ),
         ],
       ),
-      // Fixed size means content can overflow it once text is long enough
-      // — handled by scrolling within the card (vertically) rather than
-      // growing the card itself. Short content still reads as centered:
-      // the ConstrainedBox forces the scroll area to at least fill the
-      // available height, so Center has room to center into when there's
-      // nothing to scroll.
       child: LayoutBuilder(
         builder: (context, constraints) {
           return SingleChildScrollView(
@@ -254,13 +246,21 @@ class _CardFace extends StatelessWidget {
   }
 }
 
+/// The small "QUESTION"/"ANSWER" label pill shown at the top of each face.
 class _Tag extends StatelessWidget {
+  /// Builds the pill showing [label].
   const _Tag({required this.label, required this.background, required this.ink});
 
+  /// The pill's text.
   final String label;
+
+  /// The pill's background color.
   final Color background;
+
+  /// The pill's text color.
   final Color ink;
 
+  /// Builds the label pill.
   @override
   Widget build(BuildContext context) {
     return Container(

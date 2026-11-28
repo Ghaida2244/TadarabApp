@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// The translucent-white-on-color circular icon button used on every
-/// navy/red header in the Flashcards design handoff (back/close buttons).
+/// The translucent-white-on-color circular icon button used on
+/// Flashcards' navy and red headers, for back and close buttons.
 class HeaderCircleButton extends StatelessWidget {
+  /// Builds the button.
   const HeaderCircleButton({
     super.key,
     required this.icon,
@@ -11,11 +12,19 @@ class HeaderCircleButton extends StatelessWidget {
     this.iconSize = 19,
   });
 
+  /// The icon to show.
   final IconData icon;
+
+  /// Called when the button is tapped.
   final VoidCallback onTap;
+
+  /// The button's diameter.
   final double size;
+
+  /// The icon's size.
   final double iconSize;
 
+  /// Builds the translucent circular button.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
