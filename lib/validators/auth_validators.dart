@@ -14,7 +14,7 @@ class AuthValidators {
   static bool isValidEmailFormat(String email) =>
       _emailPattern.hasMatch(email.trim());
 
-  /// The password rule, matching the mockup's own copy exactly: at least 8
+  /// The password rule, at least 8
   /// characters, including at least one digit. Uppercase, lowercase and
   /// symbols are all allowed but never required — a password must not be
   /// rejected for containing them.
