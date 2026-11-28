@@ -4,22 +4,13 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 
-/// Below this content width, `flutter_colorpicker`'s hex input row overflows
-/// its own `Row` (measured: it breaks between 230px and 240px). Narrower
-/// than this the bar is dropped rather than shipped clipped — the saturation
-/// area and hue slider still give the full gamut.
+/// The content width below which `flutter_colorpicker`'s hex input row
+/// is dropped rather than shown clipped; the saturation area and hue
+/// slider still give the full gamut.
 const double kHexInputMinWidth = 240;
 
-/// A free-form colour picker behind a swatch row's dashed/rainbow "+" tile:
-/// a saturation/value area, a hue slider and a hex field.
-///
-/// Originally built for the Calendar's Add Event colour row (the unified
-/// design handoff uses the platform's native colour input, so this offers
-/// the same full gamut), and shared here so any other feature needing a
-/// full-gamut colour picker — e.g. Courses' Add course — gets the identical
-/// dialog rather than its own separate one.
-///
-/// Resolves to the chosen colour, or null if the student cancels.
+/// Shows [ColorPickerDialog] and resolves to the chosen color, or null
+/// if the student cancels.
 Future<Color?> showColorPicker({
   required BuildContext context,
   required Color initial,
@@ -30,21 +21,25 @@ Future<Color?> showColorPicker({
   );
 }
 
-/// The dialog behind [showColorPicker]. Public so it can be widget-tested
-/// directly.
+/// A free-form color picker dialog: a saturation/value area, a hue
+/// slider and a hex field. Public so it can be widget-tested directly.
 class ColorPickerDialog extends StatefulWidget {
+  /// Builds the dialog, opening on [initial].
   const ColorPickerDialog({super.key, required this.initial});
 
-  /// The colour the picker opens on — whatever the form currently holds.
+  /// The color the picker opens on.
   final Color initial;
 
   @override
   State<ColorPickerDialog> createState() => _ColorPickerDialogState();
 }
 
+/// Holds [ColorPickerDialog]'s currently selected color.
 class _ColorPickerDialogState extends State<ColorPickerDialog> {
+  /// The currently selected color.
   late Color _color = widget.initial;
 
+  /// Builds the dialog's title, color picker, and its two buttons.
   @override
   Widget build(BuildContext context) {
     return Dialog(
@@ -75,18 +70,16 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                 builder: (context, constraints) => ColorPicker(
                   pickerColor: _color,
                   onColorChanged: (picked) => setState(() => _color = picked),
-                  // Events/courses both store "#RRGGBB", so there is nowhere
-                  // to put an alpha channel.
+                  // Events and courses both store "#RRGGBB", with no room
+                  // for an alpha channel.
                   enableAlpha: false,
                   hexInputBar: constraints.maxWidth >= kHexInputMinWidth,
                   displayThumbColor: true,
                   colorPickerWidth: constraints.maxWidth,
                   pickerAreaHeightPercent: 0.7,
-                  // The package picks its layout from MediaQuery.orientation,
-                  // and its landscape branch lays the picker out beside a
-                  // hard-coded 260px slider — which overflows any dialog.
-                  // A dialog on a phone wants the stacked layout either way,
-                  // so pin it rather than depend on orientation.
+                  // The package's landscape layout lays the picker beside a
+                  // fixed-width slider that overflows a dialog. Pin the
+                  // stacked layout instead of depending on orientation.
                   portraitOnly: true,
                   paletteType: PaletteType.hsvWithHue,
                   // The built-in label rows restate the hex field; the
