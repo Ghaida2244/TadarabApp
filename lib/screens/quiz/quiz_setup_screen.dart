@@ -17,8 +17,7 @@ import '../../widgets/status_bar_style.dart';
 import 'quiz_play_screen.dart';
 import 'widgets/quiz_icon_button.dart';
 
-/// NOTE 8's wording for the Quiz setup's generating overlay. Retake's own
-/// wording isn't implemented yet (a later task) — this config only covers
+/// The Quiz setup screen's wording for the loading overlay shown during
 /// a fresh generation.
 const kQuizLoadingConfig = GenerationLoadingConfig(
   sentence: 'Preparing your quiz...',
@@ -26,19 +25,21 @@ const kQuizLoadingConfig = GenerationLoadingConfig(
   longWaitMessage: "Thanks for your patience. We're still putting it together.",
 );
 
-/// Retake's own wording for the Quiz generating overlay — same tip and
-/// long-wait message as a fresh generation, just a different opening line
-/// (see quiz_sessions_screen.dart's `_retake`).
+/// The loading overlay's wording for a Retake, used from
+/// `quiz_sessions_screen.dart`'s retake flow rather than from this
+/// screen. Shares the same tip and long-wait message as
+/// [kQuizLoadingConfig]; only the opening line differs.
 const kQuizRetakeLoadingConfig = GenerationLoadingConfig(
   sentence: 'Creating new questions for you...',
   tip: 'Try to answer before you look at the options.',
   longWaitMessage: "Thanks for your patience. We're still putting it together.",
 );
 
-/// Materials (multi-select), difficulty (multi-select), question-count
-/// stepper (min 5, no cap, +/- and direct numeric entry), mode, and an
-/// optional 300-character extra-instructions field — then Generate.
+/// Lets the student pick materials, difficulty levels, a target question
+/// count, a mode, and an optional custom prompt, then generate a quiz.
+/// Opened only from `quiz_sessions_screen.dart`.
 class QuizSetupScreen extends StatefulWidget {
+  /// Builds the screen for the course to generate a quiz in.
   const QuizSetupScreen({
     super.key,
     required this.courseId,
@@ -46,42 +47,69 @@ class QuizSetupScreen extends StatefulWidget {
     required this.service,
   });
 
+  /// The course to generate a quiz for.
   final String courseId;
+
+  /// The course's display name, shown in the header.
   final String courseName;
+
+  /// The service used for every Firestore and generation call.
   final QuizSessionService service;
 
   @override
   State<QuizSetupScreen> createState() => _QuizSetupScreenState();
 }
 
+/// The lowest question count the student can set.
 const int _minQuestionCount = 5;
+
+/// The highest question count the student can set.
 const int _maxQuestionCount = 150;
+
+/// The count shown when the screen first opens.
 const int _defaultQuestionCount = 10;
+
+/// The suggestion chips offered above the custom prompt field.
 const List<String> _promptChips = [
   'Include an example with each question',
   'Focus on definitions',
   'Add real-world scenarios',
 ];
 
+/// Holds [QuizSetupScreen]'s form state and drives generation.
 class _QuizSetupScreenState extends State<QuizSetupScreen> {
+  /// The course's materials, fetched once when the screen opens.
   late Future<List<StudyMaterial>> _materialsFuture;
+
+  /// Which materials are checked.
   final Set<String> _selectedMaterialIds = {};
-  // Open by default, matching the Flashcards setup screen — the materials
-  // list is immediately reachable rather than needing an extra tap.
+
+  /// Whether the materials list is expanded.
   bool _materialsOpen = true;
-  // Easy is selected by default on both setup screens (NOTE 13a); still
-  // freely changeable/deselectable like any other chip.
+
+  /// The difficulty levels chosen for generation. Easy starts selected.
   final Set<DifficultyLevel> _selectedDifficulties = {DifficultyLevel.easy};
+
+  /// The target question count.
   int _count = _defaultQuestionCount;
+
+  /// The chosen quiz mode.
   Mode _mode = Mode.exam;
+
+  /// The custom-prompt field's text.
   final _promptController = TextEditingController();
+
+  /// Whether a generation request is in flight.
   bool _generating = false;
+
+  /// The error banner's text, or null to show no banner.
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
     _materialsFuture = widget.service.fetchMaterials(widget.courseId);
+    // Rebuilds on every keystroke, to update the character counter.
     _promptController.addListener(() => setState(() {}));
   }
 
@@ -91,6 +119,10 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     super.dispose();
   }
 
+  /// Clamps the count, generates a quiz, and routes the result: shows
+  /// the fewer/more-questions dialog when the count does not match,
+  /// commits a Learning session once the decision is final, and opens
+  /// the Play screen. Shows the matching error banner on failure.
   Future<void> _generate(List<StudyMaterial> allMaterials) async {
     final materials = allMaterials
         .where((m) => _selectedMaterialIds.contains(m.materialId))
@@ -123,10 +155,8 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
       if (!mounted) return;
       setState(() => _generating = false);
 
-      // Same single decision gate for both modes, no per-mode branching:
-      // createSession never writes anything (see its doc comment), so a
-      // decline right here leaves zero trace in Firestore either way —
-      // there's simply nothing yet to clean up.
+      // One decision gate for both modes: `createSession` writes nothing,
+      // so declining here leaves no trace to clean up either way.
       if (result.gotFewerThanRequested || result.gotMoreThanRequested) {
         final startAnyway = await _showLimitDialog(
           actual: result.session.numberOfQuestions,
@@ -138,9 +168,8 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
       if (!mounted) return;
 
       if (result.session.mode == Mode.learning) {
-        // The one and only write for a Learning session's creation —
-        // deliberately held until right here, after the decision above
-        // is final, so a decline never leaves an orphaned session behind.
+        // Held until the decision above is final, so a decline never
+        // leaves an orphaned session behind.
         await widget.service.commitLearningSession(
           session: result.session,
           questions: result.questions,
@@ -150,10 +179,9 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          // Exam mode never gets a persisted session at all here — see
-          // QuizSessionService.submitExamSession — so it plays from an
-          // in-memory draft instead of a Firestore-backed id. Learning
-          // mode was just committed above, immediately before this.
+          // Exam mode plays from an in-memory draft; its first write is
+          // `QuizSessionService.submitExamSession`, at the end. Learning
+          // mode was just committed above, so it plays by session ID.
           builder: (_) => result.session.mode == Mode.exam
               ? QuizPlayScreen.examDraft(
                   session: result.session,
@@ -167,12 +195,18 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
         ),
       );
     } on NoQuestionsGeneratedException catch (e) {
+      // The material could not support any questions. Unlike
+      // `flashcard_setup_screen.dart`, which treats a zero-card result
+      // as part of its fewer-than-requested dialog, Quiz generation
+      // throws for this case instead.
       if (!mounted) return;
       setState(() {
         _generating = false;
         _errorMessage = e.note ?? kQuizNoItemsMessage;
       });
     } on GenerationFailure catch (e) {
+      // The generation service could not be reached, or failed in some
+      // other way.
       if (!mounted) return;
       setState(() {
         _generating = false;
@@ -181,6 +215,7 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
             : kGenericFailureMessage;
       });
     } catch (_) {
+      // Any other failure.
       if (!mounted) return;
       setState(() {
         _generating = false;
@@ -215,19 +250,19 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Builds the header, the scrollable form (materials, difficulty,
+  /// count, mode, custom prompt), the pinned Generate footer, and the
+  /// loading overlay while generating.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: statusBarStyleFor(AppColors.navy),
       child: Scaffold(
         backgroundColor: Colors.white,
-        // The Generate quiz footer below is pinned outside the scroll
-        // area, at the bottom of the Column — without this, opening the
-        // keyboard (e.g. typing the question count or extra instructions)
-        // shrinks the Scaffold's body and drags that footer up above it
-        // instead of letting the keyboard simply cover it. See
-        // keyboardSafePadding below for the matching fix on the scroll
-        // view's own padding.
+        // Keeps the Generate footer pinned at the bottom of the Column
+        // instead of letting the keyboard drag it up above the content;
+        // keyboardSafePadding below makes the scroll view's own padding
+        // account for the keyboard instead.
         resizeToAvoidBottomInset: false,
         body: DismissKeyboardOnTap(
           child: SafeArea(
@@ -254,13 +289,7 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
                             onTap: () => Navigator.of(context).maybePop(),
                           ),
                           const SizedBox(width: 13),
-                          // Expanded + maxLines/ellipsis: on a narrow
-                          // screen the title would otherwise force the
-                          // Row wider than the screen itself (a plain
-                          // Text reports its full single-line width to a
-                          // Row with no flex to shrink it into). No
-                          // visible change on a wide-enough screen, where
-                          // the title already fits on one line.
+                          // Ellipsis keeps a long title on one line instead of pushing the Row wider than the screen.
                           Expanded(
                             child: Text(
                               'Quiz setup',
@@ -322,11 +351,8 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(26),
                       ),
-                      // Matches flashcard_setup_screen.dart's _Footer exactly
-                      // (same faint upward shadow, same button shadow/fill
-                      // logic) — Quiz setup is the look-and-feel reference
-                      // everywhere else on this screen; the footer is the one
-                      // place Flashcards was already right and Quiz wasn't.
+                      // Matches `flashcard_setup_screen.dart`'s `_Footer`
+                      // exactly: same faint upward shadow.
                       boxShadow: [
                         BoxShadow(
                           color: AppColors.navy.withValues(alpha: 0.05),
@@ -378,6 +404,8 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Builds the collapsible materials section: a summary row that
+  /// expands into the full checkable list.
   Widget _buildMaterialsSection(List<StudyMaterial> materials) {
     final summary = _selectedMaterialIds.isEmpty
         ? 'Select materials'
@@ -385,6 +413,9 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
               ? materials
                     .firstWhere(
                       (m) => m.materialId == _selectedMaterialIds.first,
+                      // The selected material vanished from the list;
+                      // falls back to an empty placeholder when there is
+                      // nothing left to fall back to.
                       orElse: () => materials.isEmpty
                           ? StudyMaterial(
                               materialId: '',
@@ -491,6 +522,7 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Builds the row of three difficulty toggle buttons.
   Widget _buildDifficultySection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,11 +557,9 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
                         color: on ? AppColors.navy : AppColors.borderDefault,
                         width: 2,
                       ),
-                      // A subtle soft shadow on the selected button only —
-                      // unselected stays flat with just its border. KEEP
-                      // THESE EXACT VALUES IN SYNC with
-                      // flashcard_setup_screen.dart's _DifficultyButton
-                      // (same selected-button shadow, both screens).
+                      // The selected button's shadow must stay the same
+                      // as `flashcard_setup_screen.dart`'s
+                      // `_DifficultyButton` shadow — update both together.
                       boxShadow: on
                           ? [
                               BoxShadow(
@@ -557,6 +587,7 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Builds the target question count section.
   Widget _buildCountSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -571,6 +602,7 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Builds the Exam Mode/Learning Mode picker.
   Widget _buildModeSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -596,6 +628,8 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Builds the custom-prompt section: suggestion chips, the text
+  /// field, and its character counter.
   Widget _buildExtraInstructionsSection() {
     final length = _promptController.text.length;
     final atLimit = length >= 300;
@@ -605,18 +639,15 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
         : (approaching ? AppColors.warningText : AppColors.placeholder);
     final edgeColor = atLimit
         ? AppColors.red
+        // Same value as AppColors.pointsBadgeDot.
         : (approaching ? const Color(0xFFF5A524) : AppColors.borderLight);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // A single Text.rich, not a Row of two Texts: a Row offers each
-        // non-flex child its own unconstrained width, so on a narrow
-        // screen the two labels' combined natural width could exceed the
-        // screen and overflow horizontally — a Text.rich is one widget
-        // that wraps as a unit within whatever width its parent actually
-        // gives it, with no visible change at a width where it already
-        // fit on one line.
+        // A single Text.rich, not a Row of two Texts, so the combined
+        // label wraps as one unit instead of each Text claiming its own
+        // unconstrained width and overflowing a narrow screen.
         Text.rich(
           TextSpan(
             text: 'EXTRA INSTRUCTIONS ',
@@ -637,6 +668,8 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
           runSpacing: 8,
           children: _promptChips.map((chip) {
             return GestureDetector(
+              // Replaces the prompt field's text outright, capped at the
+              // field's own character limit.
               onTap: () {
                 final next = chip.length > 300 ? chip.substring(0, 300) : chip;
                 _promptController.text = next;
@@ -669,14 +702,13 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
           controller: _promptController,
           maxLength: 300,
           maxLines: 3,
-          // Done, not the multiline default of a literal newline key — a
-          // multiline field is otherwise the one control on this screen
-          // with no way to close the keyboard from the keyboard itself.
-          // The field still looks and wraps exactly the same (same
-          // maxLines); only the IME's enter key stops inserting a line
-          // break and submits/closes the keyboard instead, same as a
-          // normal single-line field's enter key already does.
+          // Submits and closes the keyboard on Enter instead of
+          // inserting a line break, since a multiline field is
+          // otherwise the one control on this screen with no way to
+          // close the keyboard from the keyboard itself.
           textInputAction: TextInputAction.done,
+          // Hides the field's own counter; the Row below shows the
+          // count with this screen's own colors instead.
           buildCounter: (
             _, {
             required currentLength,
@@ -727,6 +759,7 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
     );
   }
 
+  /// Returns [level]'s display text.
   String _difficultyLabel(DifficultyLevel level) {
     switch (level) {
       case DifficultyLevel.easy:
@@ -739,17 +772,26 @@ class _QuizSetupScreenState extends State<QuizSetupScreen> {
   }
 }
 
+/// One material's row in the expanded materials list: a checkbox, its
+/// title, and its file-type tag.
 class _MaterialRow extends StatelessWidget {
+  /// Builds the row for [material].
   const _MaterialRow({
     required this.material,
     required this.selected,
     required this.onTap,
   });
 
+  /// The material this row represents.
   final StudyMaterial material;
+
+  /// Whether this material is checked.
   final bool selected;
+
+  /// Called when the row is tapped.
   final VoidCallback onTap;
 
+  /// Builds the row, toggling [selected] on tap.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -799,17 +841,25 @@ class _MaterialRow extends StatelessWidget {
   }
 }
 
+/// One of the count stepper's +/- circular buttons.
 class _StepperButton extends StatelessWidget {
+  /// Builds the button showing [icon], disabled when [enabled] is false.
   const _StepperButton({
     required this.icon,
     required this.enabled,
     required this.onTap,
   });
 
+  /// The button's icon.
   final IconData icon;
+
+  /// Whether the button responds to taps.
   final bool enabled;
+
+  /// Called when the button is tapped.
   final VoidCallback onTap;
 
+  /// Builds the circle, filled navy when enabled and tinted when not.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -831,26 +881,35 @@ class _StepperButton extends StatelessWidget {
   }
 }
 
-/// NOTE 13d: mirrors FlashcardSetupScreen's `_CountStepper` exactly (same
-/// [_minQuestionCount]/[_maxQuestionCount] bounds, same commit-on-blur/
-/// submit behavior, same digits-only input, same invalid/empty-input
-/// fallback to the last valid count) — kept Quiz-local rather than
-/// extracted into a cross-feature shared widget, so this file doesn't need
-/// to touch or depend on the Flashcards feature's files at all.
+/// The target question count control: a decrement circle, a typable
+/// number field, and an increment circle. Matches
+/// `flashcard_setup_screen.dart`'s `_CountStepper` exactly: same bounds,
+/// same commit-on-blur/submit behavior, same digits-only input, same
+/// invalid/empty-input fallback. Kept Quiz-local rather than shared
+/// across features.
 class _CountStepper extends StatefulWidget {
+  /// Builds the stepper at [count].
   const _CountStepper({required this.count, required this.onChanged});
 
+  /// The current target count.
   final int count;
+
+  /// Called with the new count whenever it changes.
   final ValueChanged<int> onChanged;
 
   @override
   State<_CountStepper> createState() => _CountStepperState();
 }
 
+/// Owns [_CountStepper]'s text field, so typed digits can be tracked
+/// separately from the committed, clamped count in [_CountStepper.count].
 class _CountStepperState extends State<_CountStepper> {
+  /// The field's text, starting at the initial count.
   late final TextEditingController _controller = TextEditingController(
     text: '${widget.count}',
   );
+
+  /// Tracks whether the field is focused, to commit on losing it.
   final FocusNode _focusNode = FocusNode();
 
   @override
@@ -877,20 +936,21 @@ class _CountStepperState extends State<_CountStepper> {
     super.dispose();
   }
 
+  /// Commits the field's value once it loses focus.
   void _onFocusChange() {
     if (!_focusNode.hasFocus) _commit();
   }
 
-  // Updates the count as the student types. Skips an empty or invalid
-  // value, and never clamps here, so a partial number is not changed.
+  /// Updates the count as the student types. Skips an empty or invalid
+  /// value, and never clamps here, so a partial number is not changed.
   void _onChangedText(String text) {
     final parsed = int.tryParse(text);
     if (parsed != null) widget.onChanged(parsed);
   }
 
-  // Invalid or empty input reverts to the last valid count; a valid number
-  // is clamped to the same [_minQuestionCount, _maxQuestionCount] range as
-  // the +/- buttons.
+  /// Invalid or empty input reverts to the last valid count; a valid
+  /// number is clamped to the same [_minQuestionCount, _maxQuestionCount]
+  /// range as the +/- buttons.
   void _commit() {
     final parsed = int.tryParse(_controller.text);
     final next = parsed == null
@@ -900,6 +960,8 @@ class _CountStepperState extends State<_CountStepper> {
     if (next != widget.count) widget.onChanged(next);
   }
 
+  /// Builds the decrement circle, the typable field, and the increment
+  /// circle, disabling either circle once its bound is reached.
   @override
   Widget build(BuildContext context) {
     final atMin = widget.count <= _minQuestionCount;
@@ -942,7 +1004,10 @@ class _CountStepperState extends State<_CountStepper> {
   }
 }
 
+/// One mode option card (Exam Mode or Learning Mode). Quiz setup has no
+/// Flashcards equivalent, since Flashcards has no mode choice.
 class _ModeCard extends StatelessWidget {
+  /// Builds the card, filled navy when [selected].
   const _ModeCard({
     required this.icon,
     required this.title,
@@ -951,12 +1016,22 @@ class _ModeCard extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The card's icon.
   final IconData icon;
+
+  /// The mode's name.
   final String title;
+
+  /// The mode's description.
   final String subtitle;
+
+  /// Whether this mode is currently chosen.
   final bool selected;
+
+  /// Called when the card is tapped.
   final VoidCallback onTap;
 
+  /// Builds the icon, title, and subtitle.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
