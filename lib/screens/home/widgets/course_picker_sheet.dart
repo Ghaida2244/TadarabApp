@@ -59,6 +59,8 @@ class _CoursePickerSheet extends StatefulWidget {
   State<_CoursePickerSheet> createState() => _CoursePickerSheetState();
 }
 
+/// Holds [_CoursePickerSheet]'s fetched course list, loaded once when the
+/// sheet opens.
 class _CoursePickerSheetState extends State<_CoursePickerSheet> {
   /// Fetched once, when the sheet first opens.
   late final Future<List<Course>> _courses = widget.dataService.fetchCourses(

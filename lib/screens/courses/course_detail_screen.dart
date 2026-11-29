@@ -59,6 +59,9 @@ class CourseDetailScreen extends StatefulWidget {
   State<CourseDetailScreen> createState() => _CourseDetailScreenState();
 }
 
+/// Holds [CourseDetailScreen]'s loaded materials, the search text and
+/// sort order applied to them, and which delete (the whole course or one
+/// material) is currently in flight.
 class _CourseDetailScreenState extends State<CourseDetailScreen> {
   /// Real service unless [CourseDetailScreen.coursesService] overrides it.
   late final _service = widget.coursesService ?? CoursesService();

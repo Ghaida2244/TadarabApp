@@ -41,6 +41,8 @@ class CoursesListScreen extends StatefulWidget {
   State<CoursesListScreen> createState() => _CoursesListScreenState();
 }
 
+/// Holds [CoursesListScreen]'s loaded courses and their material counts,
+/// and drives adding a course, opening one, and reloading the list.
 class _CoursesListScreenState extends State<CoursesListScreen> {
   /// Real service unless [CoursesListScreen.coursesService] overrides it.
   late final _service = widget.coursesService ?? CoursesService();

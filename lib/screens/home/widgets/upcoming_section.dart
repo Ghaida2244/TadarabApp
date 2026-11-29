@@ -129,6 +129,8 @@ class _UpcomingDayEntry extends StatefulWidget {
   State<_UpcomingDayEntry> createState() => _UpcomingDayEntryState();
 }
 
+/// Holds [_UpcomingDayEntry]'s expand/collapse state for a day with two
+/// or more events, and builds the front card's semantics label.
 class _UpcomingDayEntryState extends State<_UpcomingDayEntry> {
   /// Whether this day's extra events are shown below the front card.
   bool _expanded = false;

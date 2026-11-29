@@ -76,6 +76,9 @@ class CalendarScreen extends StatefulWidget {
   State<CalendarScreen> createState() => _CalendarScreenState();
 }
 
+/// Holds [CalendarScreen]'s currently viewed month or year and its loaded
+/// courses, and drives month/year navigation, adding an event, and
+/// deleting one from the day sheet.
 class _CalendarScreenState extends State<CalendarScreen> {
   /// Real service unless [CalendarScreen.calendarService] overrides it.
   late final CalendarService _calendarService =

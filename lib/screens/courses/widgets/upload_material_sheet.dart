@@ -102,6 +102,8 @@ class _UploadMaterialSheet extends StatefulWidget {
   State<_UploadMaterialSheet> createState() => _UploadMaterialSheetState();
 }
 
+/// Holds [_UploadMaterialSheet]'s picked file, title text, upload
+/// progress, and which of the idle, uploading, or success layouts shows.
 class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
   /// Backs the editable material title field.
   final _nameController = TextEditingController();
