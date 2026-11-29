@@ -5,6 +5,7 @@ import 'session.dart';
 
 /// A quiz study session. Stored at users/{uid}/quizSessions/{sessionId}.
 class QuizSession extends Session {
+  /// Builds a quiz session from its fields.
   QuizSession({
     required super.sessionId,
     required super.createdAt,
@@ -42,10 +43,12 @@ class QuizSession extends Session {
   /// Index of the question the student is currently on (for resuming).
   final int currentQuestionIndex;
 
+  /// Builds a quiz session from a Firestore document.
   factory QuizSession.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data()!;
+    // Read the shared session fields first.
     final shared = SessionFields.fromMap(data, sessionId: doc.id);
     return QuizSession(
       sessionId: doc.id,
@@ -63,6 +66,7 @@ class QuizSession extends Session {
       retakeOfSessionId: shared.retakeOfSessionId,
       coveredTopics: shared.coveredTopics,
       numberOfQuestions: (data['numberOfQuestions'] as num?)?.toInt() ?? 0,
+      // Convert the stored mode text to its enum value.
       mode: ModeJson.fromJson(data['mode'] as String),
       correctAnswers: (data['correctAnswers'] as num?)?.toInt() ?? 0,
       incorrectAnswers: (data['incorrectAnswers'] as num?)?.toInt() ?? 0,
@@ -71,8 +75,10 @@ class QuizSession extends Session {
     );
   }
 
+  /// Returns this session's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
+      // Fields shared with every other session type.
       ...sharedFieldsToFirestore(),
       'numberOfQuestions': numberOfQuestions,
       'mode': mode.toJson(),

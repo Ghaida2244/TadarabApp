@@ -6,9 +6,9 @@ import '../profile_styles.dart';
 /// The navy header the Profile tab shows: a generic avatar glyph, the
 /// student's name, and an edit chip in the top-right corner.
 ///
-/// The avatar is a glyph only — `Student` has no photo field and the design
-/// offers no upload affordance.
+/// The avatar is a glyph only; `Student` has no photo field.
 class ProfileAvatarHeader extends StatelessWidget {
+  /// Builds the header showing [name].
   const ProfileAvatarHeader({
     super.key,
     required this.name,
@@ -18,8 +18,10 @@ class ProfileAvatarHeader extends StatelessWidget {
   /// The student's name. Empty while the document is still loading.
   final String name;
 
+  /// Called when the edit chip is tapped.
   final VoidCallback onEdit;
 
+  /// Builds the avatar glyph, the name, and the edit chip.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -92,9 +94,10 @@ class ProfileAvatarHeader extends StatelessWidget {
   }
 }
 
-/// The white card every Profile row and panel sits on: the design's
-/// `0 0 0 2px #EEF0FF` ring plus a hard `0 3px 0` drop.
+/// The white card every Profile row and panel sits on: a thin tinted
+/// ring plus a flat drop shadow directly beneath it.
 class ProfileCard extends StatelessWidget {
+  /// Builds the card around [child].
   const ProfileCard({
     super.key,
     required this.child,
@@ -103,11 +106,19 @@ class ProfileCard extends StatelessWidget {
     this.color = Colors.white,
   });
 
+  /// The card's content.
   final Widget child;
+
+  /// The card's inner padding.
   final EdgeInsets padding;
+
+  /// The card's corner radius.
   final double borderRadius;
+
+  /// The card's fill color.
   final Color color;
 
+  /// Builds the tinted-ring, drop-shadow container around [child].
   @override
   Widget build(BuildContext context) {
     return Container(

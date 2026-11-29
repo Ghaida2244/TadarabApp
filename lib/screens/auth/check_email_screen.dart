@@ -8,14 +8,18 @@ import '../../widgets/app_button.dart';
 import '../../widgets/back_button_chip.dart';
 import 'login_screen.dart';
 
+/// How long Resend link stays disabled after a send, counting down from
+/// here on every fresh send.
 const _resendCooldown = Duration(seconds: 60);
 
-/// A4c — "Check your email". Shown after a successful (or account-doesn't-
-/// exist, which looks identical) password reset request. Deliberately
-/// never reveals whether [email] is actually registered.
+/// Shown after a password reset request, whether or not [email] is
+/// actually registered, so this screen never reveals that. Pushed only
+/// from `forgot_password_screen.dart`.
 class CheckEmailScreen extends StatefulWidget {
+  /// Builds the screen for the email the reset was requested for.
   const CheckEmailScreen({super.key, required this.email, this.authService});
 
+  /// The email the reset was requested for, shown back to the student.
   final String email;
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -25,11 +29,21 @@ class CheckEmailScreen extends StatefulWidget {
   State<CheckEmailScreen> createState() => _CheckEmailScreenState();
 }
 
+/// Holds [CheckEmailScreen]'s resend cooldown and drives the resend request.
 class _CheckEmailScreenState extends State<CheckEmailScreen> {
+  /// The service actually used, resolved once.
   late final _authService = widget.authService ?? AuthService();
+
+  /// Seconds left before Resend link is enabled again.
   late int _secondsRemaining = _resendCooldown.inSeconds;
+
+  /// Ticks [_secondsRemaining] down once a second.
   Timer? _timer;
+
+  /// Whether a resend request is in flight.
   bool _resending = false;
+
+  /// The resend error's text, or null to show no error.
   String? _resendErrorMessage;
 
   @override
@@ -44,6 +58,7 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
     super.dispose();
   }
 
+  /// Resets the cooldown to [_resendCooldown] and starts ticking it down.
   void _startCooldown() {
     _timer?.cancel();
     setState(() => _secondsRemaining = _resendCooldown.inSeconds);
@@ -57,6 +72,8 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
     });
   }
 
+  /// Resends the reset email and restarts the cooldown on success. Shows
+  /// an error below the Resend button on failure.
   Future<void> _resend() async {
     setState(() {
       _resending = true;
@@ -76,15 +93,17 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
     }
   }
 
-  /// "m:ss", matching the mockup's "0:42" — handled generally (not hardcoded
-  /// to a leading "0:") so a cooldown of a full minute or more, e.g. the
-  /// very first frame at 60s, doesn't render as the invalid "0:60".
+  /// Formats [seconds] as "m:ss", not hardcoded to a leading "0:", so a
+  /// cooldown of a full minute or more does not render as the invalid
+  /// "0:60".
   String _formatCooldown(int seconds) {
     final minutes = seconds ~/ 60;
     final remainingSeconds = seconds % 60;
     return '$minutes:${remainingSeconds.toString().padLeft(2, '0')}';
   }
 
+  /// Returns to the Log In screen, removing every route up to the app's
+  /// first one.
   void _backToLogIn() {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -92,6 +111,8 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
     );
   }
 
+  /// Builds the success icon, the confirmation text, the cooldown notice,
+  /// the Back to log in button, and the Resend link button.
   @override
   Widget build(BuildContext context) {
     final onCooldown = _secondsRemaining > 0;
@@ -107,6 +128,9 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Unlike the other Auth screens' back chip, this one has
+              // no `enabled` override, so it stays tappable even while
+              // a resend request is in flight.
               BackButtonChip(onTap: _backToLogIn),
               Expanded(
                 child: Center(
@@ -203,11 +227,11 @@ class _CheckEmailScreenState extends State<CheckEmailScreen> {
                         label: 'Resend link',
                         variant: AppButtonVariant.outlinedNeutral,
                         loading: _resending,
-                        // Exactly the enabled "Previous" button look — only
-                        // applied by AppButton while enabled and not
-                        // loading, so this still dims during the cooldown
-                        // (onPressed == null) and while the request is in
-                        // flight (loading == true).
+                        // Matches `flashcard_review_pass_screen.dart`'s
+                        // Previous button look. `AppButton` only applies
+                        // these while enabled and not loading, so this
+                        // still dims during the cooldown and while the
+                        // request is in flight.
                         activeBorderColor: AppColors.navy.withValues(alpha: 0.32),
                         activeTextColor: AppColors.navy,
                         activeShadowColor: AppColors.navy.withValues(alpha: 0.10),

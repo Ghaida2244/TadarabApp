@@ -3,20 +3,24 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/app_button.dart';
 
-/// Frame 1's "new student" onboarding prompt — shown instead of
-/// [ContinueOrStartCard] when the student has zero courses. Only the
-/// zero-courses state is built here; Frame 1's other two sub-states
-/// ("course just created, now upload material" and "AI reading your
-/// material") depend on the course-creation/upload flow itself, which is
-/// Phase C — not built.
+/// The "new student" onboarding prompt, shown instead of
+/// [ContinueOrStartCard] when the student has zero courses: a banner, a
+/// 3-step guide, and a button to create the first course. Tapping the
+/// button opens Add Course; on success, `home_screen.dart` switches the
+/// bottom nav to the Courses tab instead of returning here.
 class NewStudentOnboardingCard extends StatelessWidget {
+  /// Builds the card. [onCreateFirstCourse] is called when the button is
+  /// tapped.
   const NewStudentOnboardingCard({
     super.key,
     required this.onCreateFirstCourse,
   });
 
+  /// Called when "Create my first course" is tapped.
   final VoidCallback onCreateFirstCourse;
 
+  /// Builds the navy banner, the 3-step guide, and the create-course
+  /// button.
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -84,9 +88,9 @@ class NewStudentOnboardingCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 250),
-                    // The mockup's <p> has no explicit font-weight, so it's
-                    // Nunito's default (400) — not AppTypography.subtitle's
-                    // baked-in 700, which is only correct for auth screens.
+                    // Regular weight (400), not AppTypography.subtitle's
+                    // baked-in 700 — that weight is only correct on auth
+                    // screens.
                     child: Text(
                       'Add a course, drop in your slides, and study from questions written on your own material.',
                       style: const TextStyle(
@@ -136,7 +140,11 @@ class NewStudentOnboardingCard extends StatelessWidget {
   }
 }
 
+/// One numbered row in the 3-step guide ("Create a course", "Upload your
+/// material", "Start studying"). [active] only ever marks the first step,
+/// since the other two depend on flows this card doesn't trigger.
 class _OnboardingStep extends StatelessWidget {
+  /// Builds step [number].
   const _OnboardingStep({
     required this.number,
     required this.title,
@@ -144,11 +152,20 @@ class _OnboardingStep extends StatelessWidget {
     required this.active,
   });
 
+  /// The step's position, shown inside its circle.
   final int number;
+
+  /// The step's heading.
   final String title;
+
+  /// The step's helper text.
   final String subtitle;
+
+  /// Whether this step is the current one. An active step's circle is red
+  /// and full opacity; an inactive step is dimmed to 60%.
   final bool active;
 
+  /// Builds the numbered circle and the title/subtitle pair beside it.
   @override
   Widget build(BuildContext context) {
     return Opacity(

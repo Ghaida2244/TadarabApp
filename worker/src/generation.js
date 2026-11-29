@@ -1,19 +1,41 @@
 // Pure, unit-testable logic for quiz/flashcard generation — no fetch, no
-// Workers runtime, no Firebase. See quiz_flashcard_generation_spec.md at
-// the project root for the source of truth this file implements.
+// Workers runtime, no Firebase. index.js calls into this file to build the
+// prompt, validate the request, and process Claude's response.
 
+// The three difficulty levels the app and the generation service agree on.
 export const VALID_DIFFICULTIES = ['easy', 'medium', 'hard'];
+
+// The two kinds of study set the generation service can produce.
 export const VALID_TYPES = ['quiz', 'flashcard'];
+
+// Longest customPrompt the generation service accepts. See
+// validateCustomPrompt for why this exists.
 export const MAX_CUSTOM_PROMPT_LENGTH = 300;
+
+// Most entries normalizeCoveredTopics keeps, regardless of how many Claude
+// returns.
 export const MAX_COVERED_TOPICS = 30;
+
+// Longest a single coveredTopics entry is allowed to be; a longer one is
+// truncated, not rejected.
 export const MAX_COVERED_TOPIC_LENGTH = 60;
+
+// Most entries normalizePreviousTopics keeps. Looser than
+// MAX_COVERED_TOPICS, because this list can span many past sessions
+// instead of one generation's own output.
 export const MAX_PREVIOUS_TOPICS = 100;
+
+// Longest a single previousTopics entry is allowed to be; a longer one is
+// truncated, not rejected.
 export const MAX_PREVIOUS_TOPIC_LENGTH = 80;
 
-// claude-haiku-4-5-20251001's max output (Messages API, synchronous) —
-// confirmed against Anthropic's docs at implementation time, per the spec.
+// The maximum number of output tokens claude-haiku-4-5-20251001 can
+// return in one synchronous Messages API reply.
 export const MODEL_MAX_OUTPUT_TOKENS = 64000;
 
+// One teaching definition per difficulty level, inserted into the prompt
+// to give Claude the same standard for each level this app's own
+// DifficultyLevel values name.
 const DIFFICULTY_DEFINITIONS = {
   easy:
     'The learner recalls a fact, term, definition, list, or the result of a worked example as stated in the source.',
@@ -23,10 +45,10 @@ const DIFFICULTY_DEFINITIONS = {
     'The learner must connect two or more ideas from the source to reach the answer.',
 };
 
-/// Validates and normalizes the request's "difficulty" field, which the app
-/// may send as a single string or a list (the student can pick more than
-/// one level). Throws a plain Error with a client-safe message on anything
-/// invalid — the caller maps that to a 400.
+// Validates and normalizes the request's "difficulty" field, which the app
+// may send as a single string or a list (the student can pick more than
+// one level). Throws a plain Error with a client-safe message on anything
+// invalid — the caller maps that to a 400.
 export function parseDifficulty(input) {
   if (input == null) {
     throw new Error('Missing "difficulty" (a level, or a list of levels)');
@@ -50,9 +72,9 @@ export function parseDifficulty(input) {
   return normalized;
 }
 
-/// Throws if customPrompt is over the 300-character limit. This is the
-/// backup security layer — the Flutter UI's own maxLength is the primary
-/// one, but a client-side-only check is trivially bypassable.
+// Throws if customPrompt is over the 300-character limit. Backs up the
+// Flutter app's own character limit on the same field, since a
+// client-side-only check can be bypassed.
 export function validateCustomPrompt(customPrompt) {
   if (customPrompt == null || customPrompt === '') return;
   if (typeof customPrompt !== 'string') {
@@ -63,11 +85,11 @@ export function validateCustomPrompt(customPrompt) {
   }
 }
 
-/// Shared core for [normalizeCoveredTopics]/[normalizePreviousTopics]: trims
-/// each entry, drops empty or non-string ones, removes case-insensitive
-/// duplicates (keeping the first occurrence's casing), truncates each
-/// surviving entry to [maxLength], and caps the list at [maxEntries].
-/// Returns an empty array for anything that isn't an array at all.
+// Shared logic behind normalizeCoveredTopics and normalizePreviousTopics:
+// trims each entry, drops empty or non-string ones, removes
+// case-insensitive duplicates (keeping the first casing seen), truncates
+// each entry to maxLength, and caps the list at maxEntries. Returns an
+// empty array when the input is not an array.
 function normalizeTopicList(list, { maxLength, maxEntries }) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -85,26 +107,26 @@ function normalizeTopicList(list, { maxLength, maxEntries }) {
   return result;
 }
 
-/// Normalizes the model's `coveredTopics` tool-use output (see
-/// [buildToolSchema]) before it's sent back in the Worker's response —
-/// trim/dedupe/truncate/cap, and an empty array when the model omitted the
-/// field entirely (not null/undefined).
+// Normalizes the model's coveredTopics tool-use output (see
+// buildToolSchema) before it is sent back in the generation service's
+// response: trims, dedupes, truncates, and caps the list, returning an
+// empty array when the model omitted the field.
 export function normalizeCoveredTopics(topics) {
   return normalizeTopicList(topics, { maxLength: MAX_COVERED_TOPIC_LENGTH, maxEntries: MAX_COVERED_TOPICS });
 }
 
-/// Sanitizes the request's optional `previousTopics` (see
-/// [parseGenerateRequest] in index.js) the same way, with its own, more
-/// generous limits — this is student-practice history across possibly many
-/// past sessions, not one generation's own output.
+// Sanitizes the request's optional previousTopics field (see
+// parseGenerateRequest in index.js) the same way, with its own, more
+// generous limits: this list can span many past sessions, not just one
+// generation's own output.
 export function normalizePreviousTopics(topics) {
   return normalizeTopicList(topics, { maxLength: MAX_PREVIOUS_TOPIC_LENGTH, maxEntries: MAX_PREVIOUS_TOPICS });
 }
 
-/// Throws if `previousTopics` is present but not an array — the same
-/// convention as [validateCustomPrompt] for another optional body field.
-/// Doesn't validate individual entries; see [normalizePreviousTopics] for
-/// how those are sanitized (not rejected) instead.
+// Throws if previousTopics is present but not an array, the same
+// convention validateCustomPrompt uses for another optional body field.
+// Individual entries are not validated here; normalizePreviousTopics
+// sanitizes those instead of rejecting them.
 export function validatePreviousTopics(previousTopics) {
   if (previousTopics == null) return;
   if (!Array.isArray(previousTopics)) {
@@ -112,31 +134,36 @@ export function validatePreviousTopics(previousTopics) {
   }
 }
 
-/// Flat cap at the model's actual max output, regardless of type/count —
-/// no retry-on-max_tokens logic exists (or is needed) elsewhere, so this
-/// always gives Claude the full available budget rather than a per-item
-/// estimate that could fall short. [type]/[count] are kept in the
-/// signature, unused, so no caller needs to change.
+// Always returns MODEL_MAX_OUTPUT_TOKENS, regardless of type or count: no
+// retry-on-max_tokens logic exists elsewhere, and this gives every
+// request Claude's full output budget rather than a per-item estimate
+// that could fall short. type and count are unused but kept in the
+// signature, in case a future version computes a smaller budget.
 export function computeMaxTokens(type, count) {
   return MODEL_MAX_OUTPUT_TOKENS;
 }
 
-/// Wraps each material's (already section-tagged, from upload-time
-/// extraction) text with a [Material: title] header, so multi-material
-/// requests can be split evenly and every item's sourceLocation can name
-/// which material it came from.
+// Wraps each material's already section-tagged text (tagged at upload
+// time) with a "[Material: title]" header. Lets a multi-material request
+// split evenly across materials, and lets each item's sourceLocation name
+// which material it came from.
 export function buildSourceText(materials) {
   return materials.map((m) => `[Material: ${m.title}]\n${m.sourceText}`).join('\n\n');
 }
 
+// Returns the system prompt that sets Claude's tutor framing for this
+// request's type: quiz wording for "quiz", flashcard wording for
+// "flashcard". Both share the same tutor/misconceptions framing.
 export function buildSystemPrompt(type) {
   return type === 'quiz'
     ? "You are a knowledgeable tutor helping a learner study their course material. You quiz them on what they've learned, clearly explain the underlying concepts, and point out common misconceptions along the way."
     : "You are a knowledgeable tutor helping a learner study their course material. You create flashcards that reinforce what they've learned, clearly explain the underlying concepts, and point out common misconceptions along the way.";
 }
 
-/// Builds the exact prompt template from quiz_flashcard_generation_spec.md,
-/// substituting the real request values in for every {{ }} placeholder.
+// Builds the full prompt sent to Claude as the user message: the request
+// count and target, every rule section for this type and difficulty mix,
+// the retake and custom-instruction sections when present, the
+// source-tag rules, and the tagged source text itself.
 export function buildPrompt({
   type,
   count,
@@ -337,9 +364,9 @@ export function buildPrompt({
   return sections.filter(Boolean).join('\n\n');
 }
 
-/// The strict Tool Use (structured output) schema for one generation
-/// request — shape differs by type per the spec, so this is never shared
-/// between quiz and flashcard.
+// The strict Tool Use (structured output) schema for one generation
+// request. Quiz items require options/correctAnswer; flashcard items do
+// not — the two shapes are never shared between types.
 export function buildToolSchema(type) {
   const itemProperties =
     type === 'quiz'
@@ -398,10 +425,11 @@ export function buildToolSchema(type) {
   };
 }
 
-/// Fisher-Yates, in place semantics (returns a new array). Applied to each
-/// quiz item's options after the response comes back — never ask Claude to
-/// randomize order itself. correctAnswer is the option text, not a
-/// position, so no further adjustment is needed after shuffling.
+// Fisher-Yates shuffle; returns a new array and leaves the input
+// unchanged. Applied to each quiz item's options after Claude's response
+// comes back, instead of asking Claude to randomize them itself.
+// correctAnswer stores the option text rather than a position: no
+// further adjustment is needed once the options are shuffled.
 export function shuffleArray(array) {
   const result = array.slice();
   for (let i = result.length - 1; i > 0; i--) {
@@ -411,33 +439,33 @@ export function shuffleArray(array) {
   return result;
 }
 
-/// Shuffles the options of every quiz item in place (returns a new items
-/// array; does not mutate the input). No-op for flashcards, which have no
-/// options.
+// Returns a new items array with each quiz item's options shuffled; does
+// not mutate the input. Items with no options (flashcards) pass through
+// unchanged.
 export function shuffleQuizOptions(items) {
   return items.map((item) => (item.options ? { ...item, options: shuffleArray(item.options) } : item));
 }
 
-/// Extracts every bracketed location tag's inner text from a built source
-/// text — e.g. "Slide 2", "Material: Title", "Heading: Name", "Paragraph 5"
-/// — so a generated item's sourceLocation can be checked against real tags
-/// instead of trusting Claude's output blindly. De-duplicated; order is not
-/// meaningful.
+// Extracts every bracketed location tag's inner text from a built source
+// text — e.g. "Slide 2", "Material: Title", "Heading: Name", "Paragraph
+// 5". Used to check a generated item's sourceLocation against real tags
+// instead of trusting Claude's output directly. De-duplicated; order is
+// not meaningful.
 export function extractLocationTags(sourceText) {
   const matches = sourceText.matchAll(/\[([^\]]+)\]/g);
   return Array.from(new Set(Array.from(matches, (m) => m[1].trim())));
 }
 
-/// Checks that sourceLocation contains a real tag from the source text
-/// (case-insensitive). The prompt asks Claude to copy tags exactly.
+// Checks that sourceLocation contains a real tag from the source text
+// (case-insensitive). The prompt asks Claude to copy tags exactly.
 export function isLocationGrounded(sourceLocation, tags) {
   if (!sourceLocation || typeof sourceLocation !== 'string') return false;
   const haystack = sourceLocation.toLowerCase();
   return tags.some((tag) => haystack.includes(tag.toLowerCase()));
 }
 
-/// Returns the items array, parsing it if the model returned it as a JSON
-/// string. Returns null if no array can be recovered.
+// Returns the items array, parsing it if the model returned it as a JSON
+// string. Returns null if no array can be recovered.
 export function normalizeItems(items) {
   if (Array.isArray(items)) return items;
   if (typeof items === 'string') {
@@ -451,12 +479,11 @@ export function normalizeItems(items) {
   return null;
 }
 
-/// Splits generated `items` into { grounded, discarded } based on
-/// [isLocationGrounded] — monitoring only (CLAUDE.md's grounding rule: a
-/// slightly imprecise sourceLocation shown to the student is acceptable,
-/// losing a valid item is not). index.js never drops `discarded` items from
-/// the response or regenerates them; it only logs how often this happens,
-/// to inform future prompt tuning.
+// Splits generated items into { grounded, discarded } using
+// isLocationGrounded. Monitoring only: index.js keeps every item in the
+// response regardless of this split and never regenerates one — it only
+// logs how often an item's sourceLocation does not match a real tag, to
+// inform future prompt tuning.
 export function filterGroundedItems(items, sourceText) {
   const tags = extractLocationTags(sourceText);
   const grounded = [];
@@ -467,12 +494,11 @@ export function filterGroundedItems(items, sourceText) {
   return { grounded, discarded };
 }
 
-/// Builds the compact monitoring log entry index.js writes (via
-/// `console.log(JSON.stringify(...))`) when [filterGroundedItems] finds
-/// ungrounded items — a count, the request's total item count, and each
-/// ungrounded item's sourceLocation truncated to 120 characters (first 10
-/// only). Deliberately excludes question/answer text, source text, and any
-/// user-identifying data.
+// Builds the compact monitoring log entry index.js writes when
+// filterGroundedItems finds ungrounded items: the ungrounded count, the
+// request's total item count, and up to 10 ungrounded sourceLocations
+// truncated to 120 characters each. Excludes question/answer text,
+// source text, and any user-identifying data.
 export function buildGroundingLogEntry(discarded, totalCount) {
   return {
     event: 'ungrounded_source_locations',

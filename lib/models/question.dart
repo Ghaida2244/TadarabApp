@@ -98,14 +98,9 @@ class Question {
     );
   }
 
-  /// Returns a copy with [studentAnswer] explicitly cleared — [copyWith]
-  /// can only set/replace an answer, never blank one out (its `?? this.
-  /// studentAnswer` fallback can't tell "clear it" apart from "leave it
-  /// alone"). Used to give a Practice Now round a completely fresh copy of
-  /// each mistake, fully independent of the original session's stored
-  /// answer — practice must never inherit "already answered" state, which
-  /// would otherwise make the resume/reveal logic treat every question as
-  /// already submitted.
+  /// Returns a copy with the student answer cleared, which [copyWith]
+  /// cannot do. Used to give a practice round a fresh, unanswered copy of
+  /// a question.
   Question asUnanswered() {
     return Question(
       questionId: questionId,

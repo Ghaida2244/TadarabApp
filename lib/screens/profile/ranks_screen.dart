@@ -8,25 +8,24 @@ import '../../widgets/status_bar_style.dart';
 import 'profile_styles.dart';
 import 'widgets/rank_icon.dart';
 
-/// Whether a rank row shows the "CURRENT" pill.
-///
-/// The design exposes this as a prop defaulting to **false**, so the badge
-/// is off: the current rank is already identifiable by its tinted card, its
-/// coloured border, its "IN PROGRESS" status and its points-to-next line.
-/// Kept as a constant so turning it on is a one-line change.
+/// Whether a rank row shows the "CURRENT" pill. Off by default: the
+/// current rank is already identifiable by its tinted card, its colored
+/// border, its "IN PROGRESS" status and its points-to-next line. Kept as
+/// a constant so turning it on is a one-line change.
 const bool kShowCurrentRankBadge = false;
 
 /// The Ranks screen: all ten tiers, with the student's progress through
-/// them.
-///
-/// Rank is derived from [points] via `rankForPoints`, not read from the
-/// stored `Student.currentRank` — see `lib/utils/rank.dart`.
+/// them. Rank is derived from [points] via `rankForPoints`, not read
+/// from the stored `Student.currentRank` — see `lib/utils/rank.dart`.
+/// Opened only from `profile_screen.dart`'s "View Ranks" link.
 class RanksScreen extends StatelessWidget {
+  /// Builds the screen for the student's current [points].
   const RanksScreen({super.key, required this.points});
 
   /// The student's total points.
   final int points;
 
+  /// Builds the header and the list of ten rank rows.
   @override
   Widget build(BuildContext context) {
     final current = rankForPoints(points);
@@ -64,18 +63,27 @@ class RanksScreen extends StatelessWidget {
   }
 }
 
-/// One rank's card.
+/// One rank's card: icon, name, point range, status, and progress bar.
 class _RankRow extends StatelessWidget {
+  /// Builds the row for [rank].
   const _RankRow({
     required this.rank,
     required this.points,
     required this.currentTier,
   });
 
+  /// The rank this row represents.
   final Rank rank;
+
+  /// The student's total points.
   final int points;
+
+  /// The student's current rank tier, to tell this row whether it is
+  /// done, current, or locked.
   final int currentTier;
 
+  /// Builds the icon, name, range/tier line, status/percent line, and
+  /// progress bar; adds the points-to-next line on the current rank only.
   @override
   Widget build(BuildContext context) {
     final isCurrent = rank.tier == currentTier;
@@ -135,8 +143,6 @@ class _RankRow extends StatelessWidget {
                   tier: rank.tier,
                   color: reached ? rank.color : AppColors.textOnDisabled,
                   size: 22,
-                  // The design outlines a rank not yet reached and fills one
-                  // the student has.
                   filled: reached,
                 ),
               ),

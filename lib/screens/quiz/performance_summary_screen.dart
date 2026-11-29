@@ -13,14 +13,15 @@ import 'quiz_navigation.dart';
 import 'quiz_play_screen.dart';
 import 'review_mistakes_screen.dart';
 
-/// Correct/wrong counts -> mood message -> points earned -> weak-topic
-/// actions, in that fixed order (no percentage shown anywhere, per the
-/// design). Two ways to reach this screen: a real completed session
-/// ([PerformanceSummaryScreen] — has points, and Review Mistakes/Practice
-/// Now actions by mode), or a one-off Practice Now result
-/// ([PerformanceSummaryScreen.practiceResult] — no points, no session, no
-/// further practice/retake action, just Back to Sessions).
+/// Shows correct/wrong counts, a mood message, points earned, and
+/// weak-topic actions, in that fixed order; never shows a percentage.
+/// Reached two ways: a real completed session (the default constructor —
+/// has points, and a Review Mistakes or Practice Now button when that
+/// session's mode has mistakes to act on), or a one-off Practice Now
+/// result ([PerformanceSummaryScreen.practiceResult] — no points, no
+/// session, and only a Done button that leaves this screen).
 class PerformanceSummaryScreen extends StatefulWidget {
+  /// Builds the screen for a real, completed session.
   const PerformanceSummaryScreen({
     super.key,
     required String this.sessionId,
@@ -28,6 +29,8 @@ class PerformanceSummaryScreen extends StatefulWidget {
   }) : practiceCorrect = null,
        practiceTotal = null;
 
+  /// Builds the screen for a one-off Practice Now result, scored locally
+  /// and never saved.
   const PerformanceSummaryScreen.practiceResult({
     super.key,
     required int correct,
@@ -37,11 +40,21 @@ class PerformanceSummaryScreen extends StatefulWidget {
        practiceCorrect = correct,
        practiceTotal = total;
 
+  /// The real session to load, or null for a Practice Now result.
   final String? sessionId;
+
+  /// The service to fetch the session with, or null for a Practice Now
+  /// result.
   final QuizSessionService? service;
+
+  /// A Practice Now result's correct count, or null for a real session.
   final int? practiceCorrect;
+
+  /// A Practice Now result's total count, or null for a real session.
   final int? practiceTotal;
 
+  /// Whether this is showing a Practice Now result rather than a real
+  /// session.
   bool get isPracticeResult => practiceCorrect != null;
 
   @override
@@ -49,7 +62,9 @@ class PerformanceSummaryScreen extends StatefulWidget {
       _PerformanceSummaryScreenState();
 }
 
+/// Loads and holds this screen's summary data, and drives its actions.
 class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
+  /// The summary data being loaded or already loaded.
   late Future<_SummaryData> _dataFuture;
 
   @override
@@ -58,6 +73,9 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
     _dataFuture = _load();
   }
 
+  /// Loads the summary data: [PerformanceSummaryScreen.practiceCorrect]
+  /// and [PerformanceSummaryScreen.practiceTotal] as given for a
+  /// Practice Now result, or the real session and its mistakes otherwise.
   Future<_SummaryData> _load() async {
     if (widget.isPracticeResult) {
       return _SummaryData(
@@ -86,19 +104,16 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
     );
   }
 
+  /// Opens a fresh, unsaved Practice Now round on [data]'s mistakes.
   Future<void> _practiceNow(_SummaryData data) async {
-    // .asUnanswered(): these Question objects still carry the studentAnswer
-    // from the original session. Passing them through as-is would make
-    // QuizPlayScreen's resume/reveal logic treat every question as already
-    // submitted — the first question would show the old pick pre-selected,
-    // and every question after it would jump straight to the revealed
-    // state with no chance to answer. Practice must start completely fresh.
+    // asUnanswered() clears each question's stored studentAnswer; without
+    // it, QuizPlayScreen's resume/reveal logic would treat every question
+    // as already submitted, pre-selecting the old pick and jumping
+    // straight to the revealed state with no chance to answer again.
     //
-    // shuffleQuestionsForPractice also reorders the questions themselves
-    // and each one's own options (guaranteeing the correct option's
-    // position differs from the original attempt whenever it has 2+
-    // options) — a practice round should never look identical to the
-    // original, question-for-question and option-for-option.
+    // shuffleQuestionsForPractice also reorders the questions and each
+    // one's own options, so a practice round never looks identical to
+    // the original attempt, question-for-question and option-for-option.
     final freshQuestions = shuffleQuestionsForPractice(
       data.mistakes.map((m) => m.question.asUnanswered()).toList(),
     );
@@ -112,6 +127,7 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
     );
   }
 
+  /// Opens the Review Mistakes list for [data]'s mistakes.
   void _reviewMistakes(_SummaryData data) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -123,6 +139,8 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
     );
   }
 
+  /// Builds the header, the loading/error/loaded states, and the fixed
+  /// bottom action bar.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -223,12 +241,9 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
                       ),
                     ),
                   ),
-                  // Actions live outside the scrollable area, on their own
-                  // fixed bottom bar — anchored to the screen's actual
-                  // bottom regardless of how short the scrollable content
-                  // above is, rather than following the content flow (which
-                  // left empty space beneath them whenever there were no
-                  // mistakes to show, e.g. no Review/Practice button).
+                  // Kept outside the scrollable content above, so the
+                  // actions stay anchored to the screen's actual bottom
+                  // no matter how little content there is above them.
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 0, 22, 26),
                     child: Column(children: _buildActions(data)),
@@ -242,6 +257,9 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
     );
   }
 
+  /// Builds the action buttons: just Done for a Practice Now result, or
+  /// a Review Mistakes/Practice Now button (when that mode has mistakes)
+  /// followed by Back to sessions for a real session.
   List<Widget> _buildActions(_SummaryData data) {
     final actions = <Widget>[];
     if (widget.isPracticeResult) {
@@ -252,15 +270,10 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
           height: 56,
           borderRadius: 16,
           shadowColor: AppColors.navy.withValues(alpha: 0.10),
-          // This screen only ever sits on top of the ORIGINAL session's
-          // Performance Summary (see QuizPlayScreen._finish's practice
-          // branch: a pushReplacement over the Practice Now play screen,
-          // which was itself pushed on top of the original summary) — a
-          // plain pop lands exactly there, showing its stored score/points
-          // unchanged. This used to call popToQuizSessions, which skipped
-          // straight past that original summary to the Sessions list —
-          // wrong destination, and also a misleading "Back to Sessions"
-          // label for a button that's really just leaving this one screen.
+          // A plain pop, not popToQuizSessions: this screen always sits
+          // directly on top of the original session's own summary (see
+          // `QuizPlayScreen._finish`'s practice branch), so popping lands
+          // exactly there with its stored score and points unchanged.
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       );
@@ -306,7 +319,10 @@ class _PerformanceSummaryScreenState extends State<PerformanceSummaryScreen> {
   }
 }
 
+/// The loaded data this screen needs: the real session (null for a
+/// Practice Now result), the correct/total counts, and the mistakes.
 class _SummaryData {
+  /// Builds the loaded data.
   _SummaryData({
     required this.session,
     required this.correct,
@@ -314,13 +330,23 @@ class _SummaryData {
     required this.mistakes,
   });
 
+  /// The real session, or null for a Practice Now result.
   final QuizSession? session;
+
+  /// How many questions were answered correctly.
   final int correct;
+
+  /// How many questions there were in total.
   final int total;
+
+  /// The wrong answers, each paired with its position in the full
+  /// question list.
   final List<NumberedQuestion> mistakes;
 }
 
+/// One count tile (CORRECT or WRONG).
 class _CountCard extends StatelessWidget {
+  /// Builds the tile showing [count].
   const _CountCard({
     required this.icon,
     required this.iconBg,
@@ -330,13 +356,25 @@ class _CountCard extends StatelessWidget {
     required this.label,
   });
 
+  /// The tile's icon.
   final IconData icon;
+
+  /// The icon's circular background color.
   final Color iconBg;
+
+  /// The icon's color.
   final Color iconColor;
+
+  /// The number to show.
   final int count;
+
+  /// The number's text color.
   final Color countColor;
+
+  /// The tile's label text.
   final String label;
 
+  /// Builds the icon, the count, and the label.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -364,11 +402,15 @@ class _CountCard extends StatelessWidget {
   }
 }
 
+/// The tier message banner, colored and iconed by [tier].
 class _MoodBanner extends StatelessWidget {
+  /// Builds the banner for [tier].
   const _MoodBanner({required this.tier});
 
+  /// The performance tier to show.
   final PerformanceTier tier;
 
+  /// Builds the icon and the tier message, colored per [tier].
   @override
   Widget build(BuildContext context) {
     final Color bg;
@@ -422,11 +464,15 @@ class _MoodBanner extends StatelessWidget {
   }
 }
 
+/// The points-earned strip, hidden for a Practice Now result.
 class _PointsStrip extends StatelessWidget {
+  /// Builds the strip showing [points].
   const _PointsStrip({required this.points});
 
+  /// The points earned for this session.
   final int points;
 
+  /// Builds the label and the points value.
   @override
   Widget build(BuildContext context) {
     return Container(

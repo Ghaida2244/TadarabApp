@@ -3,31 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_theme.dart';
 
 /// Corner radius shared by both pickers, matching the Calendar's own
-/// dialogs (the delete confirmation and the colour picker).
+/// dialogs (the delete confirmation and the color picker).
 const double kPickerCornerRadius = 26;
-
-/// The standard Android date and time pickers, restyled to the Calendar's
-/// look: white surfaces, Nunito throughout, navy selection, and the
-/// design's rounded corners.
-///
-/// A team decision recorded in CLAUDE.md: the unified Calendar design uses
-/// the platform's own date and time inputs, so the hand-built
-/// `EventDatePickerSheet` / `EventTimePickerSheet` (written to match SRS
-/// Figures 98–99) were removed in favour of Flutter's pickers. This
-/// deliberately departs from those two figures.
-///
-/// The **layouts stay standard** — the month grid and the clock dial are
-/// Android's, which is the point of using them. Only the palette, the font
-/// and the shapes change.
-///
-/// Everything here is a local [Theme] wrapper rather than a change to the
-/// shared `AppTheme`: that file is frozen after Phase B, and no other
-/// screen in the app opens a Material picker. Material 3's defaults are
-/// what produced the lavender surfaces — they come from `surfaceContainerHigh`
-/// (the dialog), `primaryContainer` (the selected day) and
-/// `secondaryContainer` (the time picker's hour/minute fields and AM/PM
-/// toggle), so each is overridden explicitly below rather than relying on
-/// the colour scheme alone.
 
 /// Nunito at the weight and size the pickers need.
 TextStyle _nunito(double size, FontWeight weight, {Color? color}) => TextStyle(
@@ -47,6 +24,8 @@ WidgetStateProperty<Color?> _selectionForeground() {
   });
 }
 
+/// Navy when selected, transparent otherwise — the fill behind
+/// [_selectionForeground]'s text.
 WidgetStateProperty<Color?> _selectionBackground() {
   return WidgetStateProperty.resolveWith((states) {
     if (states.contains(WidgetState.selected)) return AppColors.navy;
@@ -66,6 +45,19 @@ ButtonStyle _confirmButtonStyle() => TextButton.styleFrom(
   textStyle: _nunito(15, FontWeight.w900),
 );
 
+/// Builds the [Theme] both the date and time pickers wrap themselves in:
+/// white surfaces, Nunito throughout, navy selection, and
+/// [kPickerCornerRadius] corners. The month grid and the clock dial keep
+/// their standard Android layout; only the palette, font, and shapes
+/// change.
+///
+/// A local [Theme] wrapper rather than a change to the shared
+/// `AppTheme`, since no other screen in the app opens a Material
+/// picker. Material 3's own defaults are what produce lavender surfaces
+/// here — `surfaceContainerHigh` (the dialog), `primaryContainer` (the
+/// selected day), and `secondaryContainer` (the time picker's
+/// hour/minute fields and AM/PM toggle). Each is overridden explicitly
+/// below instead of relying on the color scheme alone.
 ThemeData _pickerTheme(BuildContext context) {
   final base = Theme.of(context);
   final shape = RoundedRectangleBorder(
@@ -129,7 +121,7 @@ ThemeData _pickerTheme(BuildContext context) {
       elevation: 3,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       helpTextStyle: _nunito(12, FontWeight.w900, color: AppColors.placeholder),
-      // The dial keeps its standard layout; only its colours change.
+      // The dial keeps its standard layout; only its colors change.
       dialBackgroundColor: AppColors.surfaceMuted,
       dialHandColor: AppColors.navy,
       dialTextStyle: _nunito(15, FontWeight.w800),
@@ -214,13 +206,12 @@ ThemeData _pickerTheme(BuildContext context) {
   );
 }
 
-/// Opens the restyled date picker, resolving to the chosen day or null if
-/// the student cancels.
+/// Opens the restyled date picker, resolving to the chosen day or null
+/// if the student cancels.
 ///
 /// [firstDate] reaches five years back on purpose: past dates stay
-/// selectable, which is the team's standing decision — a calendar is as
-/// much a record of what happened as a plan. (Figure 98 greys past days
-/// out; we don't.)
+/// selectable, since a calendar is as much a record of what happened as
+/// a plan.
 Future<DateTime?> pickEventDate({
   required BuildContext context,
   required DateTime initialDate,
@@ -240,9 +231,9 @@ Future<DateTime?> pickEventDate({
 /// the student cancels.
 ///
 /// Opens on [initialTime] when one is already set (the student already
-/// picked a time, or a saved value exists); otherwise opens on [now]'s own
-/// hour and minute, not a fixed fallback. [now] defaults to [DateTime.now]
-/// so callers only need to pass it explicitly in tests.
+/// picked a time, or a saved value exists); otherwise opens on [now]'s
+/// own hour and minute, not a fixed fallback. [now] defaults to
+/// [DateTime.now]; callers only need to pass it explicitly in tests.
 Future<TimeOfDay?> pickEventTime({
   required BuildContext context,
   required TimeOfDay? initialTime,

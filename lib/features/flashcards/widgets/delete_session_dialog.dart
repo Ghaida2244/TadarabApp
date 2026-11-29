@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../logic/flashcard_logic.dart';
 
-/// Shows the shared delete-confirmation dialog for a flashcard session.
-/// Body text differs for a completed vs. an in-progress session — see
-/// [deleteSessionBody]. Calls [onDelete] only when the student confirms.
+/// Shows the shared delete-confirmation dialog for a flashcard session,
+/// with body text that differs for a completed vs. an in-progress
+/// session. Calls [onDelete] only when the student confirms.
 Future<void> showDeleteSessionDialog(
   BuildContext context, {
   required bool isCompleted,
@@ -23,5 +23,6 @@ Future<void> showDeleteSessionDialog(
     ),
     confirmLabel: 'Delete session',
   );
+  // Delete only when the student confirmed.
   if (confirmed) onDelete();
 }

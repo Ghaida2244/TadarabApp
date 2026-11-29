@@ -6,26 +6,25 @@ import '../../../utils/event_time.dart';
 import '../calendar_styles.dart';
 
 /// How many event dots a day cell shows before collapsing the rest into a
-/// "+N" label, per the handoff's `list.slice(0, 2)`.
+/// "+N" label.
 const int kMaxDayDots = 2;
 
-/// Space between the dots, and between the last dot and the "+N" label —
-/// the handoff's `gap: 4px` on that row.
+/// Space between the dots, and between the last dot and the "+N" label.
 const double kDayDotGap = 4;
 
-/// The white month card: Sunday-first weekday headers, one cell per day, an
-/// outlined today marker, and up to [kMaxDayDots] colour dots per day plus a
-/// "+N" overflow label.
+/// The white month card: Sunday-first weekday headers, one cell per day,
+/// an outlined today marker, and up to [kMaxDayDots] color dots per day
+/// plus a "+N" overflow label.
 ///
 /// The grid stretches to fill whatever height it is given rather than
-/// scrolling — the handoff sizes its rows with `grid-auto-rows: minmax(0,
-/// 1fr)` inside a `flex: 1` card, so a 6-row month compresses instead of
-/// pushing the nav off-screen.
+/// scrolling, so a 6-row month compresses instead of pushing the nav
+/// off-screen.
 ///
-/// Dots render for every day with events, including today and days already
-/// in the past — a past event is still a real thing the student scheduled,
-/// so hiding its dot would make the month look wrong.
+/// Dots render for every day with events, including today and days
+/// already in the past: a past event is still a real thing the student
+/// scheduled, and hiding its dot would make the month look wrong.
 class MonthGrid extends StatelessWidget {
+  /// Builds the grid for [month].
   const MonthGrid({
     super.key,
     required this.month,
@@ -44,8 +43,7 @@ class MonthGrid extends StatelessWidget {
   final DateTime today;
 
   /// Fires with the tapped day. Only days that actually hold events are
-  /// tappable — the handoff gives an empty cell `cursor: default` and wires
-  /// no handler to it.
+  /// tappable; an empty cell has no tap handler at all.
   final ValueChanged<DateTime> onDayTap;
 
   @override
@@ -67,9 +65,8 @@ class MonthGrid extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
-          // The handoff's `0 0 0 2px #EEF0FF` ring, drawn as a spread-only
-          // shadow so it sits outside the card like the CSS does, plus the
-          // hard `0 3px 0` drop beneath it.
+          // A spread-only shadow draws as a flat ring around the card,
+          // separate from the hard drop shadow beneath it.
           const BoxShadow(
             color: AppColors.cardTint,
             spreadRadius: 2,
@@ -122,10 +119,10 @@ class MonthGrid extends StatelessWidget {
 
 /// One day button: the number, then its dot row.
 ///
-/// Today is drawn as an **outline** — a pale red fill with a 2px red border
-/// and red text — not a solid red tile. The handoff and the original SRS
-/// figure agree on this.
+/// Today is drawn as an outline — a pale red fill with a 2px red border
+/// and red text — not a solid red tile.
 class _DayCell extends StatelessWidget {
+  /// Builds the cell for [day].
   const _DayCell({
     required this.day,
     required this.isToday,
@@ -133,11 +130,21 @@ class _DayCell extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The date this cell shows.
   final DateTime day;
+
+  /// Whether this is the real-world current date.
   final bool isToday;
+
+  /// This day's events, for the dot row and overflow count.
   final List<CalendarEvent> events;
+
+  /// Called when the cell is tapped. Only wired up when [events] is
+  /// non-empty (see [MonthGrid.onDayTap]).
   final VoidCallback onTap;
 
+  /// Builds the day number and its dot row, scaling both down to fit a
+  /// compressed cell.
   @override
   Widget build(BuildContext context) {
     final hasEvents = events.isNotEmpty;
@@ -160,11 +167,11 @@ class _DayCell extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // The grid compresses to fit the screen, so a short month row
-              // can leave less height than the 18px number plus its dot row
-              // wants. Shrinking the number is the right give: it stays at
-              // its design size whenever there is room, and never overflows
-              // when there isn't.
+              // The grid compresses to fit the screen; a short month row
+              // can leave less height than the 18px number plus its dot
+              // row wants. Shrinking the number is the right give: it
+              // stays at its normal size whenever there is room, and
+              // never overflows when there isn't.
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -178,16 +185,14 @@ class _DayCell extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 5),
-              // Sized by its tallest child rather than pinned to the dots'
-              // 6px: the "+N" label is 9px, and a fixed 6px box handed the
-              // Row a 6px cross-axis constraint that painted the label
-              // clipped. Cross-axis overflow throws no error, which is why
-              // this only showed up on a device.
-              // Scaled down, like the number above it, for the narrow case:
-              // two dots plus a two-digit "+N" need ~38px, which a 320dp
-              // phone's ~31px cell can't give. Scaling keeps everything on
-              // one line and fully visible instead of clipping a digit, and
-              // does nothing at all when there is room.
+              // Sized by its tallest child, not pinned to the dots' 6px: a
+              // fixed 6px box once clipped the 9px "+N" label with no
+              // visible error, because cross-axis overflow throws none.
+              // Scaled down, like the number above, for the narrow case:
+              // two dots plus a two-digit "+N" need about 38px, more than
+              // a 320dp phone's ~31px cell gives. Scaling keeps
+              // everything on one line instead of clipping a digit, and
+              // does nothing when there is room.
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(

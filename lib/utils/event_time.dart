@@ -4,12 +4,11 @@ import '../models/calendar_event.dart';
 import '../models/enums.dart';
 import '../services/streak_service.dart' show dateOnly;
 
-/// Pure date/time helpers behind the Calendar screens. Kept free of widgets
-/// and Firestore so the month-grid maths and the reminder arithmetic — the
-/// parts most likely to be wrong at a month or DST boundary — can be unit
-/// tested directly instead of only through the UI.
+// Pure date/time helpers behind the Calendar screens: month-grid math,
+// event time parsing/formatting, and reminder lead-time arithmetic. Kept
+// free of widgets and Firestore so this logic is directly unit-testable.
 
-/// Weekday column headers, Sunday-first, matching the mockup's grid.
+/// Weekday column headers, Sunday-first.
 const List<String> kWeekdayHeaders = [
   'Sun',
   'Mon',
@@ -20,8 +19,7 @@ const List<String> kWeekdayHeaders = [
   'Sat',
 ];
 
-/// Full month names used by the month title ("May 2026") and the
-/// event-details sheet heading ("May 14, 2026").
+/// Full month names, January to December.
 const List<String> kMonthNames = [
   'January',
   'February',
@@ -37,23 +35,23 @@ const List<String> kMonthNames = [
   'December',
 ];
 
-/// Number of days in [month] of [year]. Day 0 of the *next* month is the
-/// last day of this one, which gets leap years right without a special case.
+/// Returns how many days are in [month] of [year]. Day 0 of the next
+/// month is the last day of this one, which gets leap years right
+/// without a special case.
 int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 
-/// The first of the month containing [date], with time-of-day stripped.
-/// The Calendar screen holds its "currently viewed month" in this form.
+/// Returns the first of the month containing [date], with time-of-day
+/// stripped.
 DateTime firstOfMonth(DateTime date) => DateTime(date.year, date.month, 1);
 
-/// Steps [month] forward ([delta] positive) or back, rolling the year over.
-/// Always returns the first of the resulting month, so repeatedly stepping
-/// from a 31st never skips a short month.
+/// Steps [month] forward ([delta] positive) or back, rolling the year
+/// over. Always returns the first of the resulting month, so repeatedly
+/// stepping from a 31st never skips a short month.
 DateTime addMonths(DateTime month, int delta) =>
     DateTime(month.year, month.month + delta, 1);
 
-/// The month grid's cells, Sunday-first: leading `null`s for the blank cells
-/// before the 1st, then one entry per day of the month. There is no trailing
-/// padding — the mockup's last row simply ends after the final day.
+/// Returns the month grid's cells, Sunday-first: leading nulls for the
+/// blank cells before the 1st, then one entry per day of the month.
 List<DateTime?> monthGridCells(DateTime month) {
   final first = firstOfMonth(month);
   // DateTime.weekday is Monday=1..Sunday=7; `% 7` maps Sunday to column 0.
@@ -65,18 +63,17 @@ List<DateTime?> monthGridCells(DateTime month) {
   ];
 }
 
-/// True when [a] and [b] fall on the same local calendar day.
+/// Returns whether [a] and [b] fall on the same local calendar day.
 bool isSameDay(DateTime a, DateTime b) => dateOnly(a) == dateOnly(b);
 
-/// True when [a] and [b] fall in the same calendar month of the same year.
-/// Drives the "Back to today" pill, which the handoff shows whenever the
-/// viewed month isn't the one containing today.
+/// Returns whether [a] and [b] fall in the same calendar month of the
+/// same year.
 bool isSameMonth(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month;
 
-/// Parses the `"HH:mm"` form stored on [CalendarEvent.eventTime]. Returns
-/// null for anything malformed rather than throwing, since a bad stored
-/// value should degrade the display, not crash the Calendar.
+/// Parses the `"HH:mm"` form stored on [CalendarEvent.eventTime].
+/// Returns null for anything malformed rather than throwing, so a bad
+/// stored value degrades the display instead of crashing the Calendar.
 TimeOfDay? parseEventTime(String value) {
   final parts = value.split(':');
   if (parts.length != 2) return null;
@@ -92,32 +89,31 @@ String formatEventTimeForStorage(TimeOfDay time) =>
     '${time.hour.toString().padLeft(2, '0')}:'
     '${time.minute.toString().padLeft(2, '0')}';
 
-/// Formats a [TimeOfDay] for display as `"12:00 PM"`. Deliberately not
-/// locale-aware: every mockup frame shows 12-hour time with an uppercase
-/// meridiem, and the app is English-only.
+/// Formats a [TimeOfDay] for display as `"12:00 PM"`. Not locale-aware,
+/// since the app is English-only.
 String formatEventTimeForDisplay(TimeOfDay time) {
   final meridiem = time.hour < 12 ? 'AM' : 'PM';
   final hour12 = time.hour % 12 == 0 ? 12 : time.hour % 12;
   return '$hour12:${time.minute.toString().padLeft(2, '0')} $meridiem';
 }
 
-/// Formats the stored `"HH:mm"` string straight to display form, falling
+/// Formats a stored `"HH:mm"` string straight to display form, falling
 /// back to the raw stored value if it can't be parsed.
 String formatStoredTimeForDisplay(String stored) {
   final parsed = parseEventTime(stored);
   return parsed == null ? stored : formatEventTimeForDisplay(parsed);
 }
 
-/// "May 5, 2026" — the Add Event date field and details-sheet heading.
+/// Formats a date as `"May 5, 2026"`.
 String formatLongDate(DateTime date) =>
     '${kMonthNames[date.month - 1]} ${date.day}, ${date.year}';
 
-/// "May 2026" — the month title between the ‹ › arrows.
+/// Formats a month as `"May 2026"`.
 String formatMonthTitle(DateTime month) =>
     '${kMonthNames[month.month - 1]} ${month.year}';
 
-/// The event's date and time-of-day as a single local [DateTime].
-/// Falls back to midnight when [CalendarEvent.eventTime] is unparseable.
+/// Returns an event's date and time-of-day combined into one local
+/// [DateTime]. Falls back to midnight when the event's time is unparseable.
 DateTime eventDateTime(CalendarEvent event) {
   final time = parseEventTime(event.eventTime);
   final date = dateOnly(event.eventDate);
@@ -125,9 +121,8 @@ DateTime eventDateTime(CalendarEvent event) {
   return DateTime(date.year, date.month, date.day, time.hour, time.minute);
 }
 
-/// [amount] of [unit] as a [Duration]. Weeks and days are treated as fixed
-/// 7×24h / 24h spans; a reminder is a rough "remind me this far ahead", not
-/// a wall-clock guarantee across a DST shift.
+/// Returns [amount] of [unit] as a [Duration]. Weeks and days are fixed
+/// 7×24h / 24h spans, not a wall-clock guarantee across a DST shift.
 Duration reminderLeadTime(int amount, ReminderUnit unit) {
   switch (unit) {
     case ReminderUnit.minutes:
@@ -141,10 +136,10 @@ Duration reminderLeadTime(int amount, ReminderUnit unit) {
   }
 }
 
-/// When this event's reminder should fire, or null when it has no usable
-/// reminder — disabled, or missing its amount/unit (both are nullable on
-/// the model, so an enabled-but-incomplete reminder is representable and
-/// must not be scheduled).
+/// Returns when [event]'s reminder should fire, or null when it has no
+/// usable reminder: disabled, or missing its amount/unit. Both are
+/// nullable on the model, so an enabled-but-incomplete reminder is
+/// representable and must not be scheduled.
 DateTime? reminderFireTime(CalendarEvent event) {
   if (!event.reminderEnabled) return null;
   final amount = event.reminderBefore;
@@ -153,17 +148,17 @@ DateTime? reminderFireTime(CalendarEvent event) {
   return eventDateTime(event).subtract(reminderLeadTime(amount, unit));
 }
 
-/// True when [event] has a usable reminder whose fire time is already at or
-/// before [now] — so it can never be delivered and must not be saved as if
-/// it will be. An event with no reminder (or an incomplete one) is not
-/// "passed"; there is simply nothing to schedule.
+/// Returns whether [event] has a usable reminder whose fire time is
+/// already at or before [now], so it can never be delivered. An event
+/// with no reminder, or an incomplete one, is not "passed".
 bool reminderAlreadyPassed(CalendarEvent event, DateTime now) {
   final fireTime = reminderFireTime(event);
   if (fireTime == null) return false;
   return !fireTime.isAfter(now);
 }
 
-/// Singular/plural unit label for the reminder row: "1 Day", "2 Days".
+/// Returns a singular/plural unit label for the reminder row, e.g.
+/// "1 Day", "2 Days".
 String formatReminderUnitLabel(int amount, ReminderUnit unit) {
   final singular = switch (unit) {
     ReminderUnit.minutes => 'Minute',
@@ -174,19 +169,18 @@ String formatReminderUnitLabel(int amount, ReminderUnit unit) {
   return amount == 1 ? singular : '${singular}s';
 }
 
-/// "1 event" / "3 events" — the count line under the day sheet's date.
+/// Returns "1 event" or "N events".
 String formatEventCount(int count) =>
     count == 1 ? '1 event' : '$count events';
 
-/// "reminder 1 day before" — appended after the time on an event row in the
-/// day sheet. Lower-cased because it reads as part of a sentence there,
-/// unlike [formatReminderUnitLabel]'s title-case form in the Add Event row.
+/// Returns "reminder N unit before", lowercase since it reads as part of
+/// a sentence on the day sheet's event row.
 String formatReminderSummary(int amount, ReminderUnit unit) =>
     'reminder $amount '
     '${formatReminderUnitLabel(amount, unit).toLowerCase()} before';
 
-/// The same summary for [event], or null when it has no usable reminder —
-/// so a caller can omit the clause entirely rather than print "no reminder".
+/// Returns [event]'s reminder summary, or null when it has no usable
+/// reminder, so a caller can omit the clause entirely.
 String? eventReminderSummary(CalendarEvent event) {
   if (!event.reminderEnabled) return null;
   final amount = event.reminderBefore;
@@ -195,15 +189,11 @@ String? eventReminderSummary(CalendarEvent event) {
   return formatReminderSummary(amount, unit);
 }
 
-/// True when a reminder [amount] [unit] ahead of [date] at [time] would fire
-/// at or before [now], so it could never be delivered.
-///
-/// The form the Add Event screen validates *live* against, before an event
-/// exists: [reminderAlreadyPassed] answers the same question for an event
-/// that has already been built. With no date or time picked yet there is
-/// nothing to check against, so the answer is false — matching the handoff,
-/// where the note box reads "Pick a date and time and we will check this
-/// reminder against them" until both are set.
+/// Returns whether a reminder [amount] [unit] ahead of [date] at [time]
+/// would fire at or before [now]. Used by Add Event to validate live,
+/// before an event exists; [reminderAlreadyPassed] answers the same
+/// question for an event already built. With no date or time picked
+/// yet, there is nothing to check, so the answer is false.
 bool reminderLeadPassed({
   required DateTime? date,
   required TimeOfDay? time,
@@ -222,15 +212,14 @@ bool reminderLeadPassed({
   return !at.isAfter(now);
 }
 
-/// "3 hours before this event has already passed." — the handoff's wording
-/// for a rejected reminder, which states the offending value rather than
-/// instructing. Shown in the red variant of the reminder note box.
+/// Returns the rejected-reminder message, e.g. "3 hours before this
+/// event has already passed.", shown in the red reminder note box.
 String formatReminderPassedMessage(int amount, ReminderUnit unit) =>
     '$amount ${formatReminderUnitLabel(amount, unit).toLowerCase()} '
     'before this event has already passed.';
 
-/// "You will be notified 3 hours before this event." — the green variant,
-/// shown once a valid date, time and lead time are all set.
+/// Returns the confirmed-reminder message, e.g. "You will be notified
+/// 3 hours before this event.", shown once the reminder is valid.
 String formatReminderConfirmMessage(int amount, ReminderUnit unit) =>
     'You will be notified $amount '
     '${formatReminderUnitLabel(amount, unit).toLowerCase()} before this event.';

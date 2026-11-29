@@ -23,9 +23,7 @@ import 'calendar_styles.dart';
 import 'widgets/calendar_pickers.dart';
 import 'widgets/reminder_card.dart';
 
-/// Maximum length of an event name — `eventName` is VARCHAR(100) in the SRS
-/// Attributes Dictionary Table. Not in the unified design, which sets no
-/// limit; kept because the column does.
+/// Longest event name the name field accepts. Caps the text field itself.
 const int kEventNameMaxLength = 100;
 
 /// Shown after saving when the student declined notification permission.
@@ -37,19 +35,29 @@ const kReminderPermissionDeniedMessage =
 const kReminderNotScheduledMessage =
     "Event saved, but its reminder couldn't be set.";
 
-/// The reasons Save stays disabled, in the order the design checks them.
+/// Shown when the event name is empty.
 const kSaveReasonName = 'Add an event name to continue.';
+
+/// Shown when no course and no standalone color has been chosen.
 const kSaveReasonColor = 'Pick a color to continue.';
+
+/// Shown when no date has been picked.
 const kSaveReasonDate = 'Pick a date to continue.';
+
+/// Shown when no time has been picked.
 const kSaveReasonTime = 'Pick a time to continue.';
+
+/// Shown when the reminder is enabled but currently invalid.
 const kSaveReasonReminder = 'Fix the reminder to continue.';
 
 /// The Add Event form. Writes straight to Firestore via [CalendarService]
 /// and, when a reminder is enabled, schedules the local notification.
+/// Opened only from `calendar_screen.dart`'s "Add Event" button.
 ///
-/// Pops `true` once an event has been saved, so the Calendar screen knows
-/// to tell Home to re-read its Upcoming section.
+/// Pops `true` once an event has been saved. The Calendar screen then
+/// tells Home to re-read its Upcoming section.
 class AddEventScreen extends StatefulWidget {
+  /// Builds the form for the signed-in student [uid].
   const AddEventScreen({
     super.key,
     required this.uid,
@@ -60,48 +68,59 @@ class AddEventScreen extends StatefulWidget {
     this.random,
   });
 
+  /// The signed-in student's ID.
   final String uid;
+
+  /// Used to save the event and read/write the student's saved colors.
   final CalendarService calendarService;
 
-  /// The student's courses, already fetched by the Calendar screen — so the
+  /// The student's courses, already fetched by the Calendar screen: the
   /// feature reads them once, from one source, rather than per screen.
   final List<Course> courses;
 
   /// Overridable for tests; defaults to the real notification-backed one.
   final ReminderScheduler? reminderScheduler;
 
-  /// Overridable for tests, so reminder validation is deterministic.
+  /// Overridable for tests, to keep reminder validation deterministic.
   final DateTime? now;
 
-  /// Overridable for tests, so the one-time random default colour
-  /// ([randomEventColor]) is deterministic given a seeded [Random].
+  /// Overridable for tests, to keep the one-time random default color
+  /// ([randomEventColor]) deterministic given a seeded [Random].
   final Random? random;
 
   @override
   State<AddEventScreen> createState() => _AddEventScreenState();
 }
 
+/// Owns the form's field state: name, course, color, date/time, and
+/// reminder settings, plus the saving/error state.
 class _AddEventScreenState extends State<AddEventScreen> {
+  /// Backs the event name field.
   final _nameController = TextEditingController();
 
+  /// Real scheduler unless [AddEventScreen.reminderScheduler] overrides it.
   late final ReminderScheduler _scheduler =
       widget.reminderScheduler ?? ReminderScheduler();
 
+  /// The chosen course, or null for a standalone event.
   Course? _selectedCourse;
+
+  /// Whether the inline course dropdown is expanded.
   bool _coursesOpen = false;
 
-  /// The screen's current colour selection — null only for the brief
+  /// The screen's current color selection — null only for the brief
   /// window before [_assignDefaultColor] has run (it needs the saved
-  /// colours, which are fetched asynchronously). Never written to directly
-  /// outside [_assignDefaultColor]/[_pickColor]/[_pickCustomColor]/
-  /// [_removeSavedColor].
+  /// colors, which are fetched asynchronously). Never written to
+  /// directly outside [_assignDefaultColor], [_pickCustomColor],
+  /// [_removeSavedColor], and the swatch grid's own `onSelected`
+  /// callback in [build].
   String? _selectedColor;
 
   /// The one-time random default ([randomEventColor]), computed once by
   /// [_assignDefaultColor] and never recomputed afterwards. Kept
-  /// separately from [_selectedColor] so that removing whichever saved
-  /// tile the student has selected has something fixed to fall back to,
-  /// without ever drawing a fresh random colour.
+  /// separately from [_selectedColor]: removing whichever saved tile the
+  /// student has selected needs something fixed to fall back to,
+  /// without drawing a fresh random color.
   String? _defaultColor;
 
   /// True once [_assignDefaultColor] has run — guards it from ever running
@@ -110,20 +129,25 @@ class _AddEventScreenState extends State<AddEventScreen> {
   bool _defaultColorAssigned = false;
 
   /// True once the student has explicitly picked a tile or a dialog
-  /// colour — after that, [_assignDefaultColor] must never override her
-  /// choice, even if it's still resolving when she picks.
+  /// color — after that, [_assignDefaultColor] must never override the
+  /// student's choice, even if it's still resolving at the moment of
+  /// picking.
   bool _colorPickedByUser = false;
 
+  /// The chosen date, or null before the student picks one.
   DateTime? _selectedDate;
+
+  /// The chosen time, or null before the student picks one.
   TimeOfDay? _selectedTime;
 
-  /// The student's saved quick-colours, fetched once when this screen
-  /// opens — also exactly the "standalone event colours" [randomEventColor]
-  /// excludes, since a saved colour is by definition one a standalone event
+  /// The student's saved quick-colors, fetched once when this screen
+  /// opens — also exactly the "standalone event colors" [randomEventColor]
+  /// excludes, since a saved color is by definition one a standalone event
   /// already uses. Starts empty, which [_assignDefaultColor] treats as "no
-  /// standalone colours to exclude"; a failed read falls back to the same.
+  /// standalone colors to exclude"; a failed read falls back to the same.
   List<String> _savedColors = [];
 
+  /// Whether the reminder toggle is on.
   bool _reminderEnabled = false;
 
   /// The last amount that was a whole number inside 1–60. Always safe to
@@ -131,23 +155,32 @@ class _AddEventScreenState extends State<AddEventScreen> {
   int _reminderAmount = 1;
 
   /// True while the amount box holds an empty or out-of-range value. The
-  /// reminder is incomplete until it clears, so Save waits.
+  /// reminder stays incomplete until it clears; Save waits until then.
   bool _reminderAmountIncomplete = false;
 
+  /// The current lead-time unit.
   ReminderUnit _reminderUnit = ReminderUnit.days;
+
+  /// Whether the inline unit chip row is expanded.
   bool _unitsOpen = false;
 
+  /// True while a save request is in flight.
   bool _saving = false;
+
+  /// The message shown in the error banner after a failed save.
   String? _errorMessage;
 
+  /// [AddEventScreen.now] when given, otherwise the real current time.
   DateTime get _now => widget.now ?? DateTime.now();
 
-  /// A course's colour wins over the presets — the chip says the event
-  /// "will use this course color", so the picker is replaced, not merely
-  /// overridden. Null only while no course is selected and the one-time
-  /// default hasn't resolved yet — [_saveReason] gates Save on that.
+  /// A course's color wins over the presets: the chip says the event
+  /// "will use this course color", meaning the color picker is replaced
+  /// entirely, not merely overridden. Null only while no course is
+  /// selected and the one-time default hasn't resolved yet —
+  /// [_saveReason] gates Save on that.
   String? get _effectiveColor => _selectedCourse?.color ?? _selectedColor;
 
+  /// Whether the name field has any non-blank text.
   bool get _nameFilled => _nameController.text.trim().isNotEmpty;
 
   /// True when the enabled reminder can't be used as it stands — either its
@@ -188,14 +221,15 @@ class _AddEventScreenState extends State<AddEventScreen> {
     super.dispose();
   }
 
+  /// Loads the student's saved colors, then assigns the one-time default.
   Future<void> _loadSavedColors() async {
     var saved = const <String>[];
     try {
       saved = await widget.calendarService.loadSavedEventColors(widget.uid);
     } catch (_) {
-      // Never blocks the form: the default below still gets assigned, just
-      // with no standalone colours to exclude, and the row falls back to
-      // showing only the default tile and the "+".
+      // Never blocks the form: the default below still gets assigned,
+      // just with no standalone colors to exclude; the row falls back
+      // to showing only the default tile and the "+".
     }
     if (!mounted) return;
     setState(() {
@@ -204,10 +238,10 @@ class _AddEventScreenState extends State<AddEventScreen> {
     });
   }
 
-  /// Picks the one-time random default and, unless the student has already
-  /// picked something herself in the meantime, selects it. Guarded by
-  /// [_defaultColorAssigned] so this can only ever run once per screen
-  /// open — the pick itself must never change afterwards, including on a
+  /// Picks the one-time random default and, unless the student has
+  /// already picked something themselves in the meantime, selects it.
+  /// Guarded by [_defaultColorAssigned]: the random pick must happen
+  /// exactly once per screen open and then stay fixed, including on a
   /// later reload.
   void _assignDefaultColor() {
     if (_defaultColorAssigned) return;
@@ -220,11 +254,10 @@ class _AddEventScreenState extends State<AddEventScreen> {
     if (!_colorPickedByUser) _selectedColor = _defaultColor;
   }
 
-  /// Drops [hex] from the saved list immediately (no confirmation) and, if
-  /// it was the selected colour, falls back to the fixed one-time default
-  /// — never a freshly-drawn random colour.
-  /// The Firestore write is fire-and-forget — best effort, and never
-  /// touches any event.
+  /// Drops [hex] from the saved list immediately (no confirmation) and,
+  /// if it was the selected color, falls back to the fixed one-time
+  /// default — not a freshly-drawn random color. The Firestore write is
+  /// fire-and-forget: best effort, and never touches any event.
   void _removeSavedColor(String hex) {
     setState(() {
       _savedColors = _savedColors
@@ -239,6 +272,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
     unawaited(widget.calendarService.removeSavedEventColor(widget.uid, hex));
   }
 
+  /// Opens the restyled date picker and applies the result.
   Future<void> _pickDate() async {
     final picked = await pickEventDate(
       context: context,
@@ -249,6 +283,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
     setState(() => _selectedDate = picked);
   }
 
+  /// Opens the restyled time picker and applies the result.
   Future<void> _pickTime() async {
     final picked = await pickEventTime(
       context: context,
@@ -276,9 +311,8 @@ class _AddEventScreenState extends State<AddEventScreen> {
   }
 
   /// A copy of [event] with a new ID and/or the reminder switched off.
-  /// Built here rather than as a `copyWith` on [CalendarEvent] because model
-  /// classes are shared files, frozen after Phase B. Switching the reminder
-  /// off also clears its lead time, matching an event saved with it off.
+  /// Switching the reminder off also clears its lead time, matching an
+  /// event saved with it off from the start.
   CalendarEvent _copyEvent(
     CalendarEvent event, {
     String? eventId,
@@ -299,8 +333,11 @@ class _AddEventScreenState extends State<AddEventScreen> {
     );
   }
 
+  /// Builds the event from the form, schedules its reminder when
+  /// enabled, then saves it through [CalendarService.addEvent]. Pops
+  /// `true` on success; shows a retryable error banner on failure.
   Future<void> _save() async {
-    // Save is disabled until the form is valid, so there is nothing left to
+    // Save is disabled until the form is valid: nothing left to
     // validate here — the reason line below the button carries the feedback.
     if (_saveReason != null) return;
 
@@ -330,18 +367,18 @@ class _AddEventScreenState extends State<AddEventScreen> {
       courseId: _selectedCourse?.courseId,
     );
 
-    // The reminder is set up *before* the event is written, so the one
-    // write can store whether it actually exists: reminderEnabled must
-    // reflect what's true on the device, not what the student asked for.
-    // That needs the document ID up front (it's the notification's handle),
-    // hence reserving one first.
+    // The reminder is set up *before* the event is written: the one
+    // write then stores whether it actually exists, with reminderEnabled
+    // reflecting what's true on the device, not what the student asked
+    // for. That needs the document ID up front (it's the notification's
+    // handle), hence reserving one first.
     final eventId = widget.calendarService.newEventId(widget.uid);
     final requested = _copyEvent(event, eventId: eventId);
 
     String? reminderNotice;
     var reminderSet = false;
     if (_reminderEnabled) {
-      // Asked before writing, so Android's permission dialog appears over
+      // Asked before writing: Android's permission dialog appears over
       // the form the student is looking at rather than after it closes. On
       // Android 13+ a reminder can't be shown at all without it.
       if (!await _scheduler.requestPermission()) {
@@ -363,12 +400,12 @@ class _AddEventScreenState extends State<AddEventScreen> {
         : requested;
 
     try {
-      // A reminder problem never fails the save — it's reported below, never
-      // skipped silently.
+      // Write the event. A reminder problem does not fail the save; its
+      // notice is shown after the form closes.
       await widget.calendarService.addEvent(widget.uid, toSave);
 
-      // Only a standalone event's colour feeds the saved list — a
-      // course-linked event's colour comes from the course, not a pick of
+      // Only a standalone event's color feeds the saved list — a
+      // course-linked event's color comes from the course, not a pick of
       // its own. Fire-and-forget: best effort, never delays the pop below.
       if (_selectedCourse == null) {
         unawaited(
@@ -396,7 +433,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
         );
       }
     } on CalendarFailure catch (failure) {
-      // The event never got written, so its reminder must not fire either.
+      // The event never got written: its reminder must not fire either.
       if (reminderSet) await _scheduler.cancelReminder(eventId);
       if (!mounted) return;
       setState(() {
@@ -406,6 +443,8 @@ class _AddEventScreenState extends State<AddEventScreen> {
     }
   }
 
+  /// Builds the header, the scrollable form fields, and the pinned Save
+  /// footer.
   @override
   Widget build(BuildContext context) {
     final reason = _saveReason;
@@ -471,6 +510,8 @@ class _AddEventScreenState extends State<AddEventScreen> {
                               AppColors.placeholder,
                             ),
                           ),
+                          // Rebuilds on every keystroke, to refresh
+                          // _nameFilled and _saveReason.
                           onChanged: (_) => setState(() {}),
                         ),
                       ),
@@ -549,8 +590,8 @@ class _AddEventScreenState extends State<AddEventScreen> {
                         onToggled: (value) => setState(() {
                           _reminderEnabled = value;
                           _unitsOpen = false;
-                          // The card rebuilds its box from _reminderAmount, so a
-                          // half-typed value can't survive a toggle.
+                          // The card rebuilds its box from _reminderAmount:
+                          // a half-typed value can't survive a toggle.
                           _reminderAmountIncomplete = false;
                         }),
                         onAmountChanged: (value) => setState(() {
@@ -577,7 +618,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
                     Semantics(
                       button: true,
                       enabled: reason == null && !_saving,
-                      // A disabled AppButton has no onPressed, so a screen
+                      // A disabled AppButton has no onPressed: a screen
                       // reader would otherwise announce nothing at all; the
                       // reason travels with the button instead.
                       hint: reason,
@@ -615,6 +656,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
     );
   }
 
+  /// Opens the custom color dialog and selects the result.
   Future<void> _pickCustomColor() async {
     final initial = parseHexColor(
       _selectedColor ?? _defaultColor ?? kEventSwatchPool.first,
@@ -630,13 +672,16 @@ class _AddEventScreenState extends State<AddEventScreen> {
 
 /// An all-caps field label, e.g. "EVENT NAME" or "COURSE · OPTIONAL".
 class _FieldLabel extends StatelessWidget {
+  /// Builds the label for [text].
   const _FieldLabel(this.text, {this.optional});
 
+  /// The label's main text.
   final String text;
 
   /// The lighter "· OPTIONAL" half, when there is one.
   final String? optional;
 
+  /// Builds the label, appending [optional] in its own style when set.
   @override
   Widget build(BuildContext context) {
     return Text.rich(
@@ -662,11 +707,16 @@ class _FieldLabel extends StatelessWidget {
 /// Separate from the shared `AppTextField` because these have no leading
 /// icon and their label sits outside the box.
 class _FieldBox extends StatelessWidget {
+  /// Builds the box around [child].
   const _FieldBox({required this.child, this.filled = false});
 
+  /// The field's own content.
   final Widget child;
+
+  /// Whether to draw the navy "filled or open" border.
   final bool filled;
 
+  /// Builds the bordered box around [child].
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -688,6 +738,7 @@ class _FieldBox extends StatelessWidget {
 
 /// A [_FieldBox] that opens a picker instead of accepting typed input.
 class _PickerField extends StatelessWidget {
+  /// Builds the field.
   const _PickerField({
     required this.fieldKey,
     required this.enabled,
@@ -696,12 +747,22 @@ class _PickerField extends StatelessWidget {
     required this.value,
   });
 
+  /// Key used to target this field in tests.
   final Key fieldKey;
+
+  /// Whether the field responds to taps.
   final bool enabled;
+
+  /// Called when tapped, to open the picker.
   final VoidCallback onTap;
+
+  /// Shown, dimmed, while [value] is null.
   final String placeholder;
+
+  /// The chosen value's display text, or null before anything is picked.
   final String? value;
 
+  /// Builds the box showing [value] or [placeholder].
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -723,6 +784,7 @@ class _PickerField extends StatelessWidget {
 
 /// The course field plus its inline dropdown and selected-course chip.
 class _CourseField extends StatelessWidget {
+  /// Builds the field.
   const _CourseField({
     required this.courses,
     required this.selected,
@@ -732,13 +794,26 @@ class _CourseField extends StatelessWidget {
     required this.onSelected,
   });
 
+  /// The student's courses, listed in the dropdown.
   final List<Course> courses;
+
+  /// The currently chosen course, or null for a standalone event.
   final Course? selected;
+
+  /// Whether the dropdown is expanded.
   final bool open;
+
+  /// Whether the field responds to taps.
   final bool enabled;
+
+  /// Called when the field is tapped, to open or close the dropdown.
   final VoidCallback onToggle;
+
+  /// Called with the tapped course, or null for "No course selected".
   final ValueChanged<Course?> onSelected;
 
+  /// Builds the field, the dropdown when [open], and the color chip
+  /// when [selected] is set.
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -792,7 +867,6 @@ class _CourseField extends StatelessWidget {
                   selected: selected == null,
                   onTap: () => onSelected(null),
                 ),
-                // Not in the handoff, whose course list is never empty.
                 if (courses.isEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -825,6 +899,7 @@ class _CourseField extends StatelessWidget {
 
 /// One row in the inline course dropdown.
 class _CourseOption extends StatelessWidget {
+  /// Builds the row for [label].
   const _CourseOption({
     required this.label,
     required this.hue,
@@ -832,11 +907,19 @@ class _CourseOption extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The row's text: a course name, or "No course selected".
   final String label;
+
+  /// The color dot shown beside [label].
   final Color hue;
+
+  /// Whether this is the current selection.
   final bool selected;
+
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the color dot and label.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -867,10 +950,13 @@ class _CourseOption extends StatelessWidget {
 
 /// Replaces the swatch row once a course is chosen.
 class _CourseColorChip extends StatelessWidget {
+  /// Builds the chip for [course].
   const _CourseColorChip({required this.course});
 
+  /// The chosen course, whose color and name this chip shows.
   final Course course;
 
+  /// Builds the color dot, course name, and caption.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -912,10 +998,11 @@ class _CourseColorChip extends StatelessWidget {
   }
 }
 
-/// The saved/default/selected colour tiles plus the rainbow "+" for a
-/// custom colour, in the same 5-column grid as Add course's colour grid so
+/// The saved/default/selected color tiles plus the rainbow "+" for a
+/// custom color, in the same 5-column grid as Add course's color grid —
 /// the two screens' pickers look and size identically.
 class _ColorSwatchGrid extends StatelessWidget {
+  /// Builds the grid, highlighting [selected].
   const _ColorSwatchGrid({
     required this.tiles,
     required this.selected,
@@ -924,27 +1011,34 @@ class _ColorSwatchGrid extends StatelessWidget {
     required this.onRemove,
   });
 
+  /// The tiles to show, from [eventColorTiles].
   final List<EventColorTile> tiles;
+
+  /// The currently chosen color, or null.
   final String? selected;
+
+  /// Called with the tapped tile's hex.
   final ValueChanged<String> onSelected;
+
+  /// Called when the "+" tile is tapped.
   final VoidCallback onCustom;
+
+  /// Called with a removable tile's hex, when its "×" badge is tapped.
   final ValueChanged<String> onRemove;
 
+  /// Builds one tile per entry in [tiles], plus the "+" tile.
   @override
   Widget build(BuildContext context) {
     return GridView.count(
       crossAxisCount: 5,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      // Without an explicit padding, a ListView/GridView pads itself with
-      // the ambient MediaQuery safe-area insets (status bar / nav bar) —
-      // meant for a full-bleed scrollable, not this short, shrink-wrapped
-      // grid sitting inside an already-padded SingleChildScrollView. This
-      // screen's body (unlike Add course's, which wraps its whole body in
-      // SafeArea) has no SafeArea around the scroll area, so that padding
-      // leaked straight through and showed up as two large gaps around the
-      // colour tiles on a real device — invisible in a widget test, whose
-      // default MediaQuery has zero padding.
+      // Without an explicit padding, a GridView pads itself with the
+      // ambient MediaQuery safe-area insets — meant for a full-bleed
+      // scrollable, not this short grid inside an already-padded
+      // SingleChildScrollView. This screen's body has no SafeArea
+      // around the scroll area (unlike Add course's); that padding
+      // leaked through as two gaps around the tiles on a real device.
       padding: EdgeInsets.zero,
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
@@ -959,10 +1053,10 @@ class _ColorSwatchGrid extends StatelessWidget {
             onTap: () => onSelected(tile.hex),
             onRemove: tile.removable ? () => onRemove(tile.hex) : null,
           ),
-        // Never shown as selected: a colour picked from its dialog gets its
-        // own extra tile (added by `eventColorTiles`) rather than marking
-        // the "+" itself — unlike Add course, which has no such extra tile
-        // and so marks the "+" directly instead.
+        // Never shown as selected: a color picked from its dialog gets
+        // its own extra tile (added by `eventColorTiles`) instead of
+        // marking the "+" itself — unlike Add course, which has no such
+        // extra tile and marks the "+" directly instead.
         CustomColorSwatchTile(
           key: const ValueKey('custom-color'),
           selected: false,

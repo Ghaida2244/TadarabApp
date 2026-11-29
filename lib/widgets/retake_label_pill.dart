@@ -2,20 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// The "ORIGINAL" / "RETAKE N" pill shown on a session card — shared by
-/// Quiz and Flashcards so the two can't drift apart. Per the Retake
-/// Stacks hand-off's LABEL spec row: uppercase, 10sp/w900, tracking
-/// .04em, navy #0B0F5B fill, white text, pill radius 999, padding 4 × 9.
-/// Sits before the mode tag (Quiz) or the status row (Flashcards, which
-/// has no mode tag).
-///
-/// [label] is whatever [sessionCardRetakeLabel]
-/// (lib/models/session.dart) returns — "Original" or "Retake N" — the
-/// label TEXT/logic is unchanged by this widget; only the rendering
-/// (a filled pill, instead of plain grey text) is new.
+/// The "ORIGINAL" / "RETAKE N" pill shown on a session card, shared by
+/// Quiz and Flashcards so the two render it identically.
 class RetakeLabelPill extends StatelessWidget {
+  /// Builds the pill showing [label], uppercased.
   const RetakeLabelPill(this.label, {super.key});
 
+  /// The label text to show, e.g. "Original" or "Retake 2". Comes from
+  /// `sessionCardRetakeLabel` in `lib/models/session.dart`.
   final String label;
 
   @override

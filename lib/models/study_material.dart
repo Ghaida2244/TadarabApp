@@ -3,10 +3,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// An uploaded lecture file (PPTX/DOCX/TXT) tied to a course.
 /// Stored at users/{uid}/courses/{courseId}/materials/{materialId}.
 ///
-/// The Attributes Dictionary Table types `document` as a BLOB, but the file
-/// itself lives in Firebase Storage (see CLAUDE.md Storage section) — this
-/// field holds the Storage path/download URL, not the raw file bytes.
+/// `document` holds the file's Storage path or download URL, not the
+/// raw file bytes.
 class StudyMaterial {
+  /// Builds a material from its fields.
   StudyMaterial({
     required this.materialId,
     required this.title,
@@ -33,21 +33,16 @@ class StudyMaterial {
   final String courseId;
 
   /// Plain-text extraction of the file's content, tagged with
-  /// `[Slide N: ...]` / `[Heading N: ...]` / `[Paragraph N]` markers per
-  /// courses_material_upload_spec.md §7 — not in the original Attributes
-  /// Dictionary Table. The generation Worker parses these exact labels, so
-  /// the tagging format is a fixed contract, not a display detail.
+  /// `[Slide N: ...]` / `[Heading N: ...]` / `[Paragraph N]` markers. The
+  /// generation service parses these exact labels, so the tagging format
+  /// is a fixed contract.
   final String extractedText;
 
-  /// When this material was uploaded — added for the materials-search/sort
-  /// feature's "Newest first"/"Oldest first" options, not in the original
-  /// Attributes Dictionary Table (approved deviation, same pattern as
-  /// [extractedText]). Optional: a document uploaded before this field
-  /// existed simply has none, tolerated as `null` rather than a migration.
-  /// Written as a Firestore server timestamp (see
-  /// `CoursesService.uploadMaterial`), never the client clock.
+  /// When this material was uploaded. Null for a material uploaded
+  /// before this field existed.
   final DateTime? createdAt;
 
+  /// Builds a material from a Firestore document.
   factory StudyMaterial.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
@@ -63,6 +58,7 @@ class StudyMaterial {
     );
   }
 
+  /// Returns this material's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
       'title': title,
@@ -70,6 +66,7 @@ class StudyMaterial {
       'document': document,
       'courseId': courseId,
       'extractedText': extractedText,
+      // Only written when a value has been recorded.
       if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
     };
   }

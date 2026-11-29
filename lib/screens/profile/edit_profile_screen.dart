@@ -11,7 +11,7 @@ import '../../widgets/screen_header.dart';
 import '../../widgets/status_bar_style.dart';
 import 'profile_styles.dart';
 
-/// The note under the locked email field, as the design words it.
+/// The note under the locked email field.
 const kEmailLockedNote = "Your email can't be changed here.";
 
 /// The note under the name field while it is empty.
@@ -20,16 +20,12 @@ const kNameRequiredNote = 'Your name cannot be empty.';
 /// The note under the name field otherwise.
 const kNameHelpNote = 'This is the name shown on your profile and home screen.';
 
-/// Edit Profile: changes the student's display name.
-///
-/// **A team decision that departs from the SRS.** `Edit Account Page.png`
-/// offers Change Name, Change Email *and* Change Password (with a current-
-/// password confirmation); the unified design replaces it with name-only
-/// editing and an explicitly locked email, and that is what is built here.
-/// Recorded in CLAUDE.md. Consequences: no reauthentication flow, no
-/// verified email change, and none of the SRS's duplicate-email validation
-/// — a duplicate email is unreachable when email can't be edited.
+/// Edits the student's display name only. The email field is shown
+/// read-only, with no reauthentication flow or email-change path, so a
+/// duplicate-email check never applies here. Opened only from
+/// `profile_screen.dart`'s edit chip.
 class EditProfileScreen extends StatefulWidget {
+  /// Builds the screen, seeding the name field from [name].
   const EditProfileScreen({
     super.key,
     required this.uid,
@@ -38,6 +34,7 @@ class EditProfileScreen extends StatefulWidget {
     required this.profileService,
   });
 
+  /// The signed-in student's ID.
   final String uid;
 
   /// The name as currently stored; seeds the field and defines "changed".
@@ -46,24 +43,31 @@ class EditProfileScreen extends StatefulWidget {
   /// Shown read-only.
   final String email;
 
+  /// The service used to save the name.
   final ProfileService profileService;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
+/// Holds [EditProfileScreen]'s form state and drives the save.
 class _EditProfileScreenState extends State<EditProfileScreen> {
+  /// The name field's text, starting at the stored name.
   late final TextEditingController _controller = TextEditingController(
     text: widget.name,
   );
 
+  /// Whether a save request is in flight.
   bool _saving = false;
+
+  /// The error banner's text, or null to show no banner.
   String? _errorMessage;
 
+  /// The name field's text with surrounding whitespace removed.
   String get _trimmed => _controller.text.trim();
 
-  /// Save stays dead until the name is both non-empty and actually
-  /// different, exactly as the design gates it.
+  /// Whether Save is enabled: the name must be non-empty and different
+  /// from the stored one.
   bool get _canSave => _trimmed.isNotEmpty && _trimmed != widget.name.trim();
 
   @override
@@ -72,6 +76,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  /// Validates and saves the name, popping with `true` on success.
+  /// Shows the error banner on failure.
   Future<void> _save() async {
     if (!_canSave || _saving) return;
     setState(() {
@@ -92,6 +98,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  /// Builds the header, the name field with its note, the read-only
+  /// email field, and the pinned Save Changes button.
   @override
   Widget build(BuildContext context) {
     final nameEmpty = _trimmed.isEmpty;
@@ -100,16 +108,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       value: statusBarStyleFor(AppColors.navy),
       child: Scaffold(
         backgroundColor: Colors.white,
-        // The Save Changes footer below is pinned outside the scroll area,
-        // at the bottom of the Column — without this, opening the keyboard
-        // (typing the name) shrinks the Scaffold's body and drags that
-        // footer up above it instead of letting the keyboard simply cover
-        // it. See keyboardSafePadding below for the matching fix on the
-        // scroll view's own padding.
+        // Keeps the Save Changes footer pinned at the bottom of the
+        // Column instead of letting the keyboard drag it up above the
+        // content; keyboardSafePadding below makes the scroll view's own
+        // padding account for the keyboard instead.
         resizeToAvoidBottomInset: false,
         body: DismissKeyboardOnTap(
           child: Column(
             children: [
+              // Disabled while saving, so the button ignores taps.
               ScreenHeader(
                 title: 'Edit Profile',
                 backgroundColor: AppColors.navy,
@@ -173,6 +180,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     AppColors.placeholder,
                                   ),
                                 ),
+                                // Rebuilds to refresh this field's border,
+                                // note, and Save's enabled state live.
                                 onChanged: (_) => setState(() {}),
                               ),
                             ),
@@ -192,9 +201,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       const SizedBox(height: 22),
                       Text('EMAIL', style: ProfileText.fieldLabel),
                       const SizedBox(height: 10),
-                      // Read-only by design: a padlock, a muted fill, and no
-                      // input at all — not a disabled TextField, which would
-                      // still suggest it could become editable.
+                      // A plain Container with a padlock, not a disabled
+                      // TextField, which would still suggest the field
+                      // could become editable.
                       Container(
                         height: 56,
                         padding: const EdgeInsets.symmetric(horizontal: 14),

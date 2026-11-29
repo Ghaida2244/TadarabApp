@@ -12,9 +12,10 @@ import 'widgets/course_icon.dart';
 
 /// The Courses tab's entry screen: empty state or the course list, with the
 /// `+` header button to add a course. No delete control here — deleting a
-/// course only happens from inside Course Detail
-/// (courses_material_upload_spec.md §1/§3).
+/// course only happens from inside Course Detail (`CoursesService
+/// .deleteCourse` is called only from `course_detail_screen.dart`).
 class CoursesListScreen extends StatefulWidget {
+  /// Builds the screen for the signed-in student [uid].
   const CoursesListScreen({
     super.key,
     required this.uid,
@@ -22,6 +23,7 @@ class CoursesListScreen extends StatefulWidget {
     this.active = true,
   });
 
+  /// The signed-in student's ID.
   final String uid;
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -39,23 +41,34 @@ class CoursesListScreen extends StatefulWidget {
   State<CoursesListScreen> createState() => _CoursesListScreenState();
 }
 
+/// Holds [CoursesListScreen]'s loaded courses and their material counts,
+/// and drives adding a course, opening one, and reloading the list.
 class _CoursesListScreenState extends State<CoursesListScreen> {
+  /// Real service unless [CoursesListScreen.coursesService] overrides it.
   late final _service = widget.coursesService ?? CoursesService();
+
+  /// The student's courses with their material counts, for the list.
   late Future<List<CourseListItem>> _courses = _service
       .fetchCoursesWithMaterialCounts(widget.uid);
 
+  /// Reloads when this tab becomes active again, so a course created
+  /// elsewhere (e.g. Home's onboarding button) shows up here without
+  /// needing some other trigger.
   @override
   void didUpdateWidget(covariant CoursesListScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) _reload();
   }
 
+  /// Re-fetches [_courses].
   void _reload() {
     setState(() {
       _courses = _service.fetchCoursesWithMaterialCounts(widget.uid);
     });
   }
 
+  /// Pushes [AddCourseScreen] with the already-loaded course list, and
+  /// reloads on a successful create.
   Future<void> _openAddCourse() async {
     final items = await _courses;
     if (!mounted) return;
@@ -71,6 +84,8 @@ class _CoursesListScreenState extends State<CoursesListScreen> {
     if (created == true) _reload();
   }
 
+  /// Pushes [CourseDetailScreen] for [course], and reloads if anything
+  /// changed there (a material added/deleted, or the course deleted).
   Future<void> _openCourseDetail(Course course) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -84,6 +99,8 @@ class _CoursesListScreenState extends State<CoursesListScreen> {
     if (changed == true) _reload();
   }
 
+  /// Builds the empty, list, loading, or error state inside a
+  /// [FutureBuilder] on [_courses].
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -125,12 +142,19 @@ class _CoursesListScreenState extends State<CoursesListScreen> {
   }
 }
 
+/// The navy header: title, course count, and (once there's at least one
+/// course) the `+` add button.
 class _Header extends StatelessWidget {
+  /// Builds the header, showing [courseCount] once known.
   const _Header({required this.courseCount, required this.onAdd});
 
+  /// The number of courses, or null while loading or on error.
   final int? courseCount;
+
+  /// Called when the `+` button is tapped.
   final VoidCallback onAdd;
 
+  /// Builds the title/count column and, when applicable, the add button.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -168,9 +192,9 @@ class _Header extends StatelessWidget {
                   ),
               ],
             ),
-            // Hidden at zero courses — the big "Add your first course" button
-            // in the empty state is the only add action there, per the
-            // design note. Also hidden while courseCount is still unknown
+            // Hidden at zero courses — the big "Add your first course"
+            // button in the empty state is the only add action there.
+            // Also hidden while courseCount is still unknown
             // (loading/error), since it's not yet known whether there's a
             // course to count.
             if (courseCount != null && courseCount! > 0)
@@ -200,11 +224,16 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// The zero-courses layout: icon, heading, body text, and the
+/// "Add your first course" button.
 class _EmptyState extends StatelessWidget {
+  /// Builds the empty state.
   const _EmptyState({required this.onAdd});
 
+  /// Called when the button is tapped.
   final VoidCallback onAdd;
 
+  /// Builds the icon, heading, body text, and button, centered.
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -256,11 +285,15 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
+/// Shown when the course fetch fails: a message and a retry button.
 class _ErrorState extends StatelessWidget {
+  /// Builds the error state.
   const _ErrorState({required this.onRetry});
 
+  /// Called when "Retry" is tapped.
   final VoidCallback onRetry;
 
+  /// Builds the centered message and retry button.
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -288,12 +321,18 @@ class _ErrorState extends StatelessWidget {
   }
 }
 
+/// The scrollable list of course rows.
 class _CourseList extends StatelessWidget {
+  /// Builds the list for [items].
   const _CourseList({required this.items, required this.onTap});
 
+  /// The courses to list, each with its material count.
   final List<CourseListItem> items;
+
+  /// Called with the tapped row's course.
   final ValueChanged<Course> onTap;
 
+  /// Builds one [_CourseRow] per item, with gaps between them.
   @override
   Widget build(BuildContext context) {
     return ListView.separated(
@@ -308,12 +347,18 @@ class _CourseList extends StatelessWidget {
   }
 }
 
+/// One course's row: its icon, name, material count, and a chevron.
 class _CourseRow extends StatelessWidget {
+  /// Builds the row for [item].
   const _CourseRow({required this.item, required this.onTap});
 
+  /// The course and its material count.
   final CourseListItem item;
+
+  /// Called when the row is tapped.
   final VoidCallback onTap;
 
+  /// Builds the icon, name/count column, and chevron.
   @override
   Widget build(BuildContext context) {
     return InkWell(

@@ -7,19 +7,15 @@ import '../../services/courses_service.dart'
 import '../../theme/app_theme.dart';
 
 /// Text styles and the two palette values used only by the Calendar
-/// feature's screens.
-///
-/// Deliberately local rather than added to `AppTypography`/`AppColors`:
-/// those are shared files, frozen after Phase B, and a change to either
-/// needs review from all four members. Every colour here still comes from
-/// the shared [AppColors], and every style sets Nunito explicitly, so the
-/// Calendar stays inside the app's design system without editing it.
-///
-/// Sizes, weights and letter-spacings are taken from
-/// `docs/mockups/design-handoff_Calendar/.../Tadarab Phase 3 - Calendar.dc.html`.
+/// feature's screens, kept local rather than added to the shared
+/// `AppTypography`/`AppColors`. Every color here still comes from the
+/// shared [AppColors], and every style sets Nunito explicitly.
 class CalendarText {
+  /// Private; this class is never instantiated.
   const CalendarText._();
 
+  /// Builds a Nunito [TextStyle] at [size]/[weight], defaulting [color]
+  /// to navy.
   static TextStyle _nunito(
     double size,
     FontWeight weight, {
@@ -75,9 +71,8 @@ class CalendarText {
   static TextStyle get dayOverflow =>
       _nunito(9, FontWeight.w900, color: AppColors.textSecondary);
 
-  /// The line under the grid when the viewed month holds no events. Not in
-  /// the handoff (its empty-state branch renders nothing) — kept because a
-  /// blank month otherwise reads as a loading failure.
+  /// The line under the grid when the viewed month holds no events — kept
+  /// because a blank month otherwise reads as a loading failure.
   static TextStyle get monthEmpty => _nunito(
     13,
     FontWeight.w800,
@@ -109,7 +104,7 @@ class CalendarText {
   static TextStyle get eventName =>
       _nunito(15, FontWeight.w900, height: 1.3);
 
-  /// The linked course's name, drawn in that event's own colour.
+  /// The linked course's name, drawn in that event's own color.
   static TextStyle eventCourse(Color color) =>
       _nunito(12, FontWeight.w900, color: color);
 
@@ -175,8 +170,7 @@ class CalendarText {
   /// A row in the inline course dropdown — 14px.
   static TextStyle get courseOption => _nunito(14, FontWeight.w900);
 
-  /// The "no courses yet" line in that dropdown. Not in the handoff, whose
-  /// course list is never empty.
+  /// The "no courses yet" line in that dropdown.
   static TextStyle get courseEmpty => _nunito(
     12,
     FontWeight.w800,
@@ -233,26 +227,27 @@ class CalendarText {
       _nunito(11, FontWeight.w800, color: AppColors.errorBannerBody);
 }
 
-/// Calendar-only colour values with no equivalent in the shared
-/// [AppColors]. Kept here for the same frozen-shared-file reason as
-/// [CalendarText]; everything else the Calendar draws comes from
-/// [AppColors].
+/// Calendar-only color values with no equivalent in the shared
+/// [AppColors]. Kept local for the same reason as [CalendarText];
+/// everything else the Calendar draws comes from [AppColors].
 class CalendarColors {
+  /// Private; this class is never instantiated.
   const CalendarColors._();
 
   /// Background of the selected row in the inline course dropdown
-  /// (`#F4F6FF` in the handoff) — one step lighter than
-  /// [AppColors.cardTint].
+  /// (`#F4F6FF`) — one step lighter than [AppColors.cardTint].
   static const Color selectedRow = Color(0xFFF4F6FF);
 }
 
-/// The pool the Add Event colour swatches are drawn from, in the handoff's
-/// order.
-///
-/// The four offered swatches are this pool minus every hue already taken by
-/// one of the student's courses, so a manually-coloured event can never be
-/// mistaken for a course-linked one. Event data, not a theme role — which
-/// is why it lives in the feature rather than in `AppColors`.
+/// The pool [randomEventColor] (Add Event's one-time default) and
+/// [defaultEventColor] (Add Course's preselection) draw their candidates
+/// from — also the color-picker dialog's fallback initial color. Event
+/// data, not a theme role — which is why it lives in the feature rather
+/// than in `AppColors`. Four colors repeat a named [AppColors] value:
+/// `#16A34A` is [AppColors.success] (also `kDefaultCourseColor`),
+/// `#F5A524` is [AppColors.pointsBadgeDot], `#E31B23` is [AppColors.red],
+/// and `#0B0F5B` is [AppColors.navy]. The rest are unique to the
+/// Calendar.
 const List<String> kEventSwatchPool = [
   '#16A34A',
   '#2563EB',
@@ -275,20 +270,20 @@ const List<String> kEventSwatchPool = [
 
 /// Formats [color] as the `"#RRGGBB"` string events are stored with.
 ///
-/// Alpha is dropped deliberately: `CalendarEvent.color` is a 6-digit hex and
-/// every swatch in [kEventSwatchPool] is fully opaque, so carrying an alpha
-/// channel through would produce a value `parseHexColor` reads back as a
-/// different colour. Always returns 7 characters, upper-case.
+/// Alpha is dropped deliberately: `CalendarEvent.color` is a 6-digit hex
+/// and every swatch in [kEventSwatchPool] is fully opaque. Carrying an
+/// alpha channel through would produce a value `parseHexColor` reads
+/// back as a different color. Always returns 7 characters, upper-case.
 String hexFromColor(Color color) {
   final rgb = color.toARGB32() & 0xFFFFFF;
   return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
 }
 
-/// The colour Add Event preselects when it opens: [kDefaultCourseColor]
-/// (green), unless a course already uses it, then the medium amber, then
-/// the next free colour in [kEventSwatchPool]'s own order; if every pool
-/// colour is somehow already claimed by a course, the pool's first colour
-/// anyway — the row is never actually left with no selection.
+/// The color Add Course preselects when choosing a course's color:
+/// [kDefaultCourseColor] (green), unless a course already uses it, then
+/// the medium amber, then the next free color in [kEventSwatchPool]'s
+/// own order; if every pool color is already claimed by a course, the
+/// pool's first color anyway — the row is never left with no selection.
 String defaultEventColor(Iterable<String> courseColors) {
   const green = kDefaultCourseColor;
   const amber = '#F5A524';
@@ -301,26 +296,19 @@ String defaultEventColor(Iterable<String> courseColors) {
   return kEventSwatchPool.first;
 }
 
-/// The colour Add Event preselects when it opens: one entry from
-/// [kEventSwatchPool], chosen at random, that is none of:
-/// [kCoursePresetColors] (Add course's own 5 presets — a standalone event
-/// should never look like it's secretly a course), [courseColors] (any of
-/// the student's own courses), or [standaloneColors] (the student's saved
-/// quick-colours, which are by definition colours already used by one of
-/// her standalone events).
+/// The color Add Event preselects when it opens: one entry from
+/// [kEventSwatchPool], chosen at random, that is none of
+/// [kCoursePresetColors] (Add course's own 5 presets — a standalone
+/// event should never look like it's secretly a course), [courseColors]
+/// (the student's own courses), or [standaloneColors] (the student's
+/// saved quick-colors, already used by one of the student's own
+/// standalone events).
 ///
-/// Unrelated to [defaultEventColor] — that one stays exactly as-is for Add
-/// course, which still wants its own green→amber→first-free-preset order,
-/// not a random pick, and never touches [kEventSwatchPool] beyond its own
-/// fallback walk.
-///
-/// If every pool colour is excluded, the exclusions are relaxed one at a
-/// time rather than giving up: first allowing a colour already used by a
-/// standalone event, then also allowing a preset, and if that's still
-/// somehow empty, [kEventSwatchPool]'s first colour regardless.
-///
-/// [random] is injectable so a test can pass a seeded [Random] for a
-/// deterministic pick; defaults to a fresh [Random] otherwise.
+/// Relaxes those exclusions one at a time if the pool runs out: first
+/// allowing an already-used standalone color, then also a preset, and
+/// finally just [kEventSwatchPool]'s first color regardless. [random] is
+/// injectable so a test can pass a seeded [Random] for a deterministic
+/// pick.
 String randomEventColor({
   required Iterable<String> courseColors,
   required Iterable<String> standaloneColors,
@@ -330,6 +318,7 @@ String randomEventColor({
   final courseTaken = courseColors.map((c) => c.toUpperCase()).toSet();
   final standaloneTaken = standaloneColors.map((c) => c.toUpperCase()).toSet();
 
+  /// Returns [kEventSwatchPool] minus every hex in [excluded].
   List<String> freeFrom(Set<String> excluded) => [
     for (final hex in kEventSwatchPool)
       if (!excluded.contains(hex.toUpperCase())) hex,
@@ -344,16 +333,19 @@ String randomEventColor({
   return candidates[rng.nextInt(candidates.length)];
 }
 
-/// One tile in Add Event's colour row.
+/// One tile in Add Event's color row.
 class EventColorTile {
+  /// Builds the tile for [hex].
   const EventColorTile(this.hex, {this.removable = false});
 
+  /// The tile's color.
   final String hex;
 
-  /// True only for a tile drawn from the student's saved list — never the
-  /// default-when-empty tile or the extra selected-colour tile, and never
-  /// the "+" tile (which isn't represented here at all; the caller adds it
-  /// separately). Only a removable tile shows the "×" badge.
+  /// True only for a tile drawn from [eventColorTiles]'s own
+  /// `savedColors` list — never the extra tile for the current
+  /// selection, and never the "+" tile (not represented here at all; the
+  /// caller adds it separately). Only a removable tile shows the "×"
+  /// badge.
   final bool removable;
 
   @override
@@ -367,27 +359,21 @@ class EventColorTile {
   String toString() => 'EventColorTile($hex, removable: $removable)';
 }
 
-/// The colour tiles Add Event's colour row offers, in display order — the
-/// dashed/rainbow "+" tile is added separately by the caller, after these:
+/// The color tiles Add Event's color row offers, in display order. The
+/// "+" tile is added separately by the caller, after these:
 ///
-/// 1. [savedColors] (already capped at 5 and ordered most-recent-first by
-///    the caller), each marked [EventColorTile.removable] so its tile shows
-///    the "×" badge.
+/// 1. [savedColors] (already capped and ordered most-recent-first by
+///    the caller), each marked [EventColorTile.removable] for its "×"
+///    badge.
 /// 2. One extra, non-removable tile for [selectedColor] — the screen's
-///    current selection, whether that's the one-time random default
-///    ([randomEventColor]), a saved colour already covered by 1 (a no-op
-///    here, since it's already in the list), or a fresh pick from the full
-///    colour-picker dialog. This is also what makes the row never just the
-///    "+" with nothing selected: [selectedColor] is only null for the
-///    brief window before the screen's one-time load resolves.
+///    current selection, whatever it came from. [selectedColor] is only
+///    null for the brief window before the screen's one-time load
+///    resolves.
 ///
-/// A colour any of [courseColors] currently uses is dropped from
-/// [savedColors] — the student already gets that colour by picking the
-/// course itself — but never from [selectedColor]: the random default
-/// already excludes course colours by construction, and a colour picked
-/// from the dialog is never filtered, same as before. Dropping a saved
-/// colour this way never changes the saved list itself — the filter only
-/// applies to what's displayed.
+/// A color any of [courseColors] uses is dropped from [savedColors] (the
+/// student already gets it by picking the course) but never from
+/// [selectedColor]. This changes only what's displayed, never the saved
+/// list itself.
 List<EventColorTile> eventColorTiles({
   required List<String> savedColors,
   required Iterable<String> courseColors,
@@ -397,6 +383,7 @@ List<EventColorTile> eventColorTiles({
   final tiles = <EventColorTile>[];
   final seen = <String>{};
 
+  /// Adds a tile for [hex], skipping it if already added.
   void addTile(String hex, {bool removable = false}) {
     if (seen.add(hex.toUpperCase())) {
       tiles.add(EventColorTile(hex, removable: removable));

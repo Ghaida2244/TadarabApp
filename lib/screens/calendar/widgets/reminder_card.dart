@@ -6,9 +6,10 @@ import '../../../theme/app_theme.dart';
 import '../../../utils/event_time.dart';
 import '../calendar_styles.dart';
 
-/// Bounds of the reminder amount stepper, per the handoff's
-/// `if (s.remValue > 1)` / `if (s.remValue < 60)` guards.
+/// The smallest lead-time amount the stepper allows.
 const int kReminderAmountMin = 1;
+
+/// The largest lead-time amount the stepper allows.
 const int kReminderAmountMax = 60;
 
 /// Shown when the amount box holds something that isn't a usable number.
@@ -20,33 +21,31 @@ const kReminderAmountRangeMessage =
 /// treatments: grey for [awaitingDateTime], green for [valid], and red
 /// shared by [passed] and [amountOutOfRange].
 enum ReminderNoteState {
-  /// No date or time picked yet, so there is nothing to validate against.
+  /// No date or time picked yet: nothing to validate against.
   awaitingDateTime,
 
   /// The reminder will fire in the future.
   valid,
 
-  /// The reminder would fire in the past, so it can never be delivered.
+  /// The reminder would fire in the past and can't be delivered.
   passed,
 
   /// The amount box is empty, or holds a number outside 1–60.
   amountOutOfRange,
 }
 
-/// The reminder block on Add Event: an enable toggle, and — once on — the
-/// amount stepper, the unit chips and a note box explaining the current
-/// state.
+/// The reminder block on Add Event: an enable toggle, and — once on —
+/// the amount stepper, the unit chips, and a note box explaining the
+/// current state.
 ///
-/// The amount can be stepped or typed. Validation is *live*, and for the
-/// stepper and the unit chips it refuses invalid input rather than accepting
-/// it and complaining later — the handoff is explicit about this: "an
-/// invalid value is rejected, not accepted-then-warned". **Typed input is
-/// the deliberate exception**: refusing keystrokes would fight the typist
-/// (typing "30" passes through "3"), so a typed value is accepted, shown in
-/// red on the note box, and blocks Save instead. Out-of-range or empty text
-/// is clamped back to a usable value when the field loses focus, so nothing
-/// unusable can persist.
+/// The amount can be stepped or typed. The stepper and the unit chips
+/// refuse an invalid choice outright. Typed input is the exception:
+/// refusing keystrokes would fight the typist (typing "30" passes
+/// through "3"); a typed value is accepted instead, shown in red on the
+/// note box, and blocks Save. Out-of-range or empty text clamps back to
+/// a usable value when the field loses focus.
 class ReminderCard extends StatefulWidget {
+  /// Builds the card at its current [amount]/[unit]/[enabled] state.
   const ReminderCard({
     super.key,
     required this.enabled,
@@ -66,7 +65,8 @@ class ReminderCard extends StatefulWidget {
   /// Whether the reminder toggle is on.
   final bool enabled;
 
-  /// Current lead-time amount, always within [kReminderAmountMin]..[kReminderAmountMax].
+  /// Current lead-time amount, always within [kReminderAmountMin]..
+  /// [kReminderAmountMax].
   final int amount;
 
   /// Current lead-time unit.
@@ -75,21 +75,30 @@ class ReminderCard extends StatefulWidget {
   /// Whether the inline unit chip row is expanded.
   final bool unitsOpen;
 
-  /// The event's chosen date and time, used to validate the lead time.
-  /// Either may still be null while the form is being filled in.
+  /// The event's chosen date, used to validate the lead time. May still
+  /// be null while the form is being filled in.
   final DateTime? date;
+
+  /// The event's chosen time, used to validate the lead time. May still
+  /// be null while the form is being filled in.
   final TimeOfDay? time;
 
-  /// "Now", injected so tests are deterministic.
+  /// "Now", injected to keep tests deterministic.
   final DateTime now;
 
+  /// Called when the enable toggle is tapped, with the new state.
   final ValueChanged<bool> onToggled;
 
   /// Reports the amount on every change: the parsed value while it is a
-  /// whole number inside 1–60, or **null** while the box is empty or out of
-  /// range, so the form knows the reminder is incomplete and can hold Save.
+  /// whole number inside 1–60, or null while the box is empty or out of
+  /// range, telling the form the reminder is incomplete and Save must
+  /// wait.
   final ValueChanged<int?> onAmountChanged;
+
+  /// Called with the newly chosen unit, when a unit chip is tapped.
   final ValueChanged<ReminderUnit> onUnitChanged;
+
+  /// Called when the unit button is tapped, to open or close the chip row.
   final VoidCallback onToggleUnits;
 
   /// Called with the message to show when a change is refused because its
@@ -100,9 +109,16 @@ class ReminderCard extends StatefulWidget {
   State<ReminderCard> createState() => _ReminderCardState();
 }
 
+/// Owns the amount field's controller and focus, and the typed-value
+/// validation logic.
 class _ReminderCardState extends State<ReminderCard> {
+  /// Backs the amount field. Seeded from the initial amount, then kept
+  /// in sync by [didUpdateWidget] and the typing/blur handlers below.
   late final TextEditingController _amountController =
       TextEditingController(text: '${widget.amount}');
+
+  /// Tracks the amount field's focus, to clamp it back to a usable
+  /// value on blur (see [_onFocusChanged]).
   late final FocusNode _amountFocus = FocusNode()
     ..addListener(_onFocusChanged);
 
@@ -211,6 +227,8 @@ class _ReminderCardState extends State<ReminderCard> {
     widget.onAmountChanged(settled);
   }
 
+  /// Builds the toggle row, and — while enabled — the stepper, unit
+  /// chips, and note box.
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled;
@@ -251,8 +269,8 @@ class _ReminderCardState extends State<ReminderCard> {
                     hasError: _noteState == ReminderNoteState.passed ||
                         _noteState == ReminderNoteState.amountOutOfRange,
                     onTyped: _onAmountTyped,
-                    // The box can hold an unusable value mid-typing, so the
-                    // stepper steps from the last committed amount.
+                    // The box can hold an unusable value mid-typing: the
+                    // stepper steps from the last committed amount instead.
                     onDecrement: amount > kReminderAmountMin
                         ? () => _apply(amount - 1, unit)
                         : null,
@@ -299,13 +317,18 @@ class _ReminderCardState extends State<ReminderCard> {
   }
 }
 
-/// The bell, the label and the custom pill switch.
+/// The bell, the label, and the custom pill switch.
 class _ToggleRow extends StatelessWidget {
+  /// Builds the row.
   const _ToggleRow({required this.enabled, required this.onToggled});
 
+  /// Whether the reminder toggle is on.
   final bool enabled;
+
+  /// Called with the new state when tapped.
   final ValueChanged<bool> onToggled;
 
+  /// Builds the bell icon, label, and switch.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -366,10 +389,11 @@ class _ToggleRow extends StatelessWidget {
 
 /// − value + , where the value is also a numeric text field.
 ///
-/// Bounded by [kReminderAmountMin]/[kReminderAmountMax]: the buttons stop at
-/// the bounds, and the field refuses anything but two digits, so the worst a
-/// student can type is a number the note box then explains.
+/// Bounded by [kReminderAmountMin]/[kReminderAmountMax]: the buttons
+/// stop at the bounds, and the field refuses anything but two digits.
+/// The worst a student can type is a number the note box then explains.
 class _AmountStepper extends StatelessWidget {
+  /// Builds the stepper.
   const _AmountStepper({
     required this.controller,
     required this.focusNode,
@@ -379,15 +403,26 @@ class _AmountStepper extends StatelessWidget {
     required this.onIncrement,
   });
 
+  /// Backs the amount text field.
   final TextEditingController controller;
+
+  /// The amount field's focus node.
   final FocusNode focusNode;
+
+  /// Whether to draw the red error border.
   final bool hasError;
+
+  /// Called on every keystroke.
   final ValueChanged<String> onTyped;
 
-  /// Null at the corresponding bound, which greys that button out.
+  /// Null at [kReminderAmountMin], which greys the button out.
   final VoidCallback? onDecrement;
+
+  /// Null at [kReminderAmountMax], which greys the button out.
   final VoidCallback? onIncrement;
 
+  /// Builds the decrement button, the text field, and the increment
+  /// button.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -421,7 +456,8 @@ class _AmountStepper extends StatelessWidget {
               ),
               inputFormatters: [
                 FilteringTextInputFormatter.digitsOnly,
-                // 60 is the ceiling, so two digits is all that can be valid.
+                // kReminderAmountMax is 60: two digits is all that can
+                // ever be valid.
                 LengthLimitingTextInputFormatter(2),
               ],
               textAlign: TextAlign.center,
@@ -447,7 +483,10 @@ class _AmountStepper extends StatelessWidget {
   }
 }
 
+/// One circular − or + button on the amount stepper. Dimmed and inert
+/// when [onTap] is null.
 class _StepperButton extends StatelessWidget {
+  /// Builds the button.
   const _StepperButton({
     required this.glyph,
     required this.semanticLabel,
@@ -455,11 +494,19 @@ class _StepperButton extends StatelessWidget {
     required this.buttonKey,
   });
 
+  /// The "−" or "+" character shown.
   final String glyph;
+
+  /// The label read by screen readers.
   final String semanticLabel;
+
+  /// Called when tapped, or null to show the button disabled.
   final VoidCallback? onTap;
+
+  /// Key used to target this button in tests.
   final Key buttonKey;
 
+  /// Builds the circle and its glyph.
   @override
   Widget build(BuildContext context) {
     final disabled = onTap == null;
@@ -492,16 +539,23 @@ class _StepperButton extends StatelessWidget {
 
 /// The 118px button that expands the unit chip row.
 class _UnitButton extends StatelessWidget {
+  /// Builds the button.
   const _UnitButton({
     required this.label,
     required this.open,
     required this.onTap,
   });
 
+  /// The current unit's label, e.g. "Days".
   final String label;
+
+  /// Whether the chip row is currently expanded.
   final bool open;
+
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the label and its up/down arrow.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -542,6 +596,7 @@ class _UnitButton extends StatelessWidget {
 
 /// One unit in the inline row. A [blocked] chip is dimmed and inert.
 class _UnitChip extends StatelessWidget {
+  /// Builds the chip.
   const _UnitChip({
     required this.label,
     required this.selected,
@@ -549,11 +604,19 @@ class _UnitChip extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The unit's label, e.g. "Days".
   final String label;
+
+  /// Whether this is the current unit.
   final bool selected;
+
+  /// Whether choosing this unit would put the reminder in the past.
   final bool blocked;
+
+  /// Called when tapped. Ignored while [blocked].
   final VoidCallback onTap;
 
+  /// Builds the chip, colored by its selected/blocked/plain state.
   @override
   Widget build(BuildContext context) {
     final Color background = selected
@@ -590,16 +653,24 @@ class _UnitChip extends StatelessWidget {
 
 /// The grey / green / red note under the reminder controls.
 class _NoteBox extends StatelessWidget {
+  /// Builds the note for [state].
   const _NoteBox({
     required this.state,
     required this.amount,
     required this.unit,
   });
 
+  /// Which message and colors to show.
   final ReminderNoteState state;
+
+  /// The current lead-time amount, used in the message text.
   final int amount;
+
+  /// The current lead-time unit, used in the message text.
   final ReminderUnit unit;
 
+  /// Picks the background, ink, icon, and message for [state], then
+  /// builds the icon and text row.
   @override
   Widget build(BuildContext context) {
     final (background, ink, icon, message) = switch (state) {

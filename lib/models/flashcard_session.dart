@@ -4,6 +4,7 @@ import 'session.dart';
 
 /// A flashcard study session. Stored at users/{uid}/flashcardSessions/{sessionId}.
 class FlashcardSession extends Session {
+  /// Builds a flashcard session from its fields.
   FlashcardSession({
     required super.sessionId,
     required super.createdAt,
@@ -29,11 +30,8 @@ class FlashcardSession extends Session {
   /// Total number of flashcards generated for this session.
   final int numberOfFlashcards;
 
-  /// Titles of every selected material, in the order they were selected —
-  /// displayed joined with ", " on the Sessions list badge. Not in the
-  /// Attributes Dictionary Table — an approved deviation (same pattern as
-  /// [Course]'s color field) since Session.materialIds alone would require
-  /// a materials re-fetch just to render a session row.
+  /// Titles of every selected material, in selection order, shown on the
+  /// Sessions list badge without needing a materials re-fetch.
   final List<String> materialTitles;
 
   /// Index of the flashcard the student is currently on (for resuming).
@@ -45,10 +43,12 @@ class FlashcardSession extends Session {
   /// Count of flashcards marked "I Know It".
   final int knownCount;
 
+  /// Builds a flashcard session from a Firestore document.
   factory FlashcardSession.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data()!;
+    // Read the shared session fields first.
     final shared = SessionFields.fromMap(data, sessionId: doc.id);
     return FlashcardSession(
       sessionId: doc.id,
@@ -76,8 +76,10 @@ class FlashcardSession extends Session {
     );
   }
 
+  /// Returns this session's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
+      // Fields shared with every other session type.
       ...sharedFieldsToFirestore(),
       'numberOfFlashcards': numberOfFlashcards,
       'materialTitles': materialTitles,

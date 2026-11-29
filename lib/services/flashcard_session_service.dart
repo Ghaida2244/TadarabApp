@@ -13,57 +13,65 @@ import 'flashcard_generation_service.dart';
 import 'generation_topics.dart';
 import 'streak_service.dart';
 
-/// Shown when a retake produces zero usable cards and the Worker sent no
-/// `note` of its own explaining why. Quiz's parallel case
-/// (`kQuizNoItemsMessage` in `quiz_session_service.dart`) already says
-/// "...couldn't support any questions..." — the same sentence with the
-/// noun swapped.
+/// Shown when a retake produces zero usable cards and the generation
+/// service gave no reason of its own.
 const kFlashcardNoItemsMessage =
     "Your material couldn't support any flashcards. Try adding another material.";
 
+
 /// Shown when a retake can't proceed because at least one of the
 /// session's materials was deleted since it (or its most recent retake)
-/// was created. Quiz's parallel case uses the exact same wording
+/// was created. Quiz uses the same wording
 /// (`kQuizMaterialDeletedMessage` in quiz_session_service.dart).
 const kFlashcardMaterialDeletedMessage =
     'This session cannot be retaken because its study material was deleted.';
 
-/// A user-facing flashcard-feature failure — every Firestore write and the
-/// Worker call surface one of these rather than a raw exception, per the NFR
-/// that every network/API call shows a clear, retry-able message.
+/// A student-safe flashcard-feature failure, thrown instead of a raw
+/// exception from any Firestore write or generation call.
 class FlashcardFailure implements Exception {
   FlashcardFailure(this.message);
 
+  /// The message shown to the student for this failure.
   final String message;
 
   @override
   String toString() => message;
 }
 
-/// Firestore-backed data/actions for the Flashcards feature, scoped to one
-/// student and one course (the Setup/Sessions screens always operate inside
-/// a specific course — see CLAUDE.md). Injectable (like [AuthService] and
-/// [HomeDataService]) so widget tests can supply canned results instead of
-/// needing a real Firestore.
-///
-/// Owns a private [FlashcardGenerationService] for the Worker-calling step
-/// (see that class's doc comment) — the same role [QuizSessionService]'s own
-/// `_generationClient` plays for Quiz. [generateFlashcards] is kept here too,
-/// as a thin passthrough, because every screen and test fake in this
-/// feature already holds one [FlashcardSessionService] object for
-/// everything (materials, generation, and session writes).
+/// Reads and writes flashcard sessions and cards in Firestore for one student
+/// and one course, and calls the generation service to create new cards.
 class FlashcardSessionService {
+  /// Creates the service for one student and one course. Every parameter
+  /// below [uid] and [courseId] can be replaced with a test double; when
+  /// left out, the real Firestore, HTTP client, token source, and endpoint
+  /// are used instead.
   FlashcardSessionService({
     required this.uid,
     required this.courseId,
+    // A test-supplied Firestore instance. Defaults to the real
+    // FirebaseFirestore.instance when not given.
     FirebaseFirestore? firestore,
+    // A test-supplied HTTP client for the generation call. Defaults to a
+    // real http.Client when not given.
     http.Client? httpClient,
+    // A test-supplied function that returns the student's sign-in token.
+    // Defaults to the real Firebase Auth token when not given.
     Future<String?> Function()? idTokenProvider,
+    // A test-supplied generation service address. Defaults to the real
+    // generation service endpoint when not given.
     Uri? endpoint,
+    // A test-supplied streak service. Defaults to a real StreakService
+    // when not given.
     StreakService? streakService,
+    // A test-supplied generation service. Defaults to a real
+    // FlashcardGenerationService built from the parameters above when not
+    // given.
     FlashcardGenerationService? generationService,
   }) : _firestoreOverride = firestore,
        _streakService = streakService ?? StreakService() {
+    // Built in the constructor body, not the initializer list above,
+    // because it needs fetchMaterials, an instance method that is not
+    // available until the instance itself exists.
     _generationService =
         generationService ??
         FlashcardGenerationService(
@@ -74,66 +82,72 @@ class FlashcardSessionService {
         );
   }
 
+  /// The signed-in student's user ID.
   final String uid;
+
+  /// The course this service's sessions and materials belong to.
   final String courseId;
+
+  /// A test-supplied Firestore instance; null means use the real one.
   final FirebaseFirestore? _firestoreOverride;
+
+  /// Records a day of study activity once a session completes.
   final StreakService _streakService;
 
-  /// The Worker-calling generation step, factored out to
-  /// [FlashcardGenerationService] (flashcard_generation_service.dart).
-  /// Constructed with this service's own [fetchMaterials] so there's one
-  /// source for that Firestore read — see that class's doc comment.
+  /// Calls the generation service to create new flashcards. Built with
+  /// this class's own [fetchMaterials], so there is one source for that
+  /// Firestore read.
   late final FlashcardGenerationService _generationService;
 
+  // Returns the test override when given, otherwise the real Firestore.
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
 
+  // This student's own document, the root of all their data.
   DocumentReference<Map<String, dynamic>> get _studentDoc =>
       _firestore.collection('users').doc(uid);
 
+  // The current course's materials collection, under this student.
   CollectionReference<Map<String, dynamic>> get _materialsRef => _studentDoc
       .collection('courses')
       .doc(courseId)
       .collection('materials');
 
+  // This student's flashcard sessions collection, across all courses.
   CollectionReference<Map<String, dynamic>> get _sessionsRef =>
       _studentDoc.collection('flashcardSessions');
 
+  // One session's flashcards sub-collection.
   CollectionReference<Map<String, dynamic>> _cardsRef(String sessionId) =>
       _sessionsRef.doc(sessionId).collection('flashcards');
 
-  /// Builds the student-doc field updates for awarding [earnedPoints]:
-  /// `totalPoints` always (via [FieldValue.increment], unchanged from
-  /// before — so concurrent completions can't lose points), plus
-  /// `currentRank` best-effort, per rank.dart's INTEGRATION POINT. Reads
-  /// the student's *current* `totalPoints` first (a missing field on an
-  /// existing doc reads as 0) to compute what the new total will become,
-  /// then sets `currentRank` to [rankForPoints] of that. If the read
-  /// throws, or the student doc doesn't exist, `currentRank` is omitted
-  /// entirely — the displayed rank is always derived from `totalPoints`
-  /// directly, so a missed write here never breaks anything and never
-  /// blocks completing the session. Mirrors
-  /// `QuizSessionService._pointsAndRankUpdate` exactly — kept as its own
-  /// copy rather than shared, since the two classes have different write
-  /// shapes (a plain `.update()` there, a batch here).
+  /// Builds the student-doc fields to update for awarding [earnedPoints]:
+  /// `totalPoints` always, plus `currentRank` only on a best-effort basis.
+  /// The displayed rank is always worked out from `totalPoints` directly,
+  /// so a failed `currentRank` update never blocks completing the session.
   Future<Map<String, Object?>> _pointsAndRankUpdate(int earnedPoints) async {
     final updates = <String, Object?>{
       'totalPoints': FieldValue.increment(earnedPoints),
     };
     try {
+      // Read the student's current total points before adding to it.
       final snapshot = await _studentDoc.get();
       if (snapshot.exists) {
+        // Treat a missing or non-number field as 0 points so far.
         final currentTotal =
             (snapshot.data()?['totalPoints'] as num?)?.toInt() ?? 0;
+        // The total points this session's points will bring the student to.
         final newTotal = currentTotal + earnedPoints;
+        // Store the rank name that matches the new total.
         updates['currentRank'] = rankForPoints(newTotal).name;
       }
     } catch (_) {
-      // Best-effort only — see the doc comment above.
+      // Skip the rank update on any failure; points are still returned.
     }
     return updates;
   }
 
+  /// Turns a Firestore error into one of the two student-safe messages.
   String _messageFor(FirebaseException e) {
     if (e.code == 'unavailable' || e.code == 'network-request-failed') {
       return kNetworkFailureMessage;
@@ -141,7 +155,8 @@ class FlashcardSessionService {
     return kGenericFailureMessage;
   }
 
-  /// The current course's materials, for the Setup screen's multi-select.
+  /// Gets the current course's materials, for the Setup screen's
+  /// multi-select.
   Future<List<StudyMaterial>> fetchMaterials() async {
     try {
       final snap = await _materialsRef.get();
@@ -151,13 +166,10 @@ class FlashcardSessionService {
     }
   }
 
-  /// All flashcard sessions for this course, newest first (Screen 1).
-  ///
-  /// Sorts in Dart rather than via a Firestore `orderBy('createdAt')` —
-  /// combined with the `where('courseId', ...)` filter, that would need a
-  /// composite index that doesn't exist (see `firestore.indexes.json`), and
-  /// the query would fail with `failed-precondition` instead of returning
-  /// results, live updates or not.
+  /// Streams all of this course's flashcard sessions, newest first.
+  /// Sorting happens in Dart, not in the Firestore query, since an
+  /// `orderBy` combined with the course filter would need a composite
+  /// index that does not exist.
   Stream<List<FlashcardSession>> watchSessions() {
     return _sessionsRef
         .where('courseId', isEqualTo: courseId)
@@ -169,11 +181,10 @@ class FlashcardSessionService {
         );
   }
 
-  /// Calls the Worker's `POST /generate` (type: "flashcard") via
-  /// [_generationService] — see [FlashcardGenerationService.generateFlashcards]
-  /// for the real implementation. Kept as a passthrough on this class so
-  /// callers that already hold one [FlashcardSessionService] for the whole
-  /// feature (the Setup screen, the test fakes) don't need a second object.
+  /// Calls the generation service for new flashcard items. Kept as a
+  /// passthrough here so a caller that already holds one
+  /// [FlashcardSessionService] for the whole feature does not need a
+  /// second object just for generation.
   Future<FlashcardGenerationResult> generateFlashcards({
     required List<String> materialIds,
     required List<DifficultyLevel> difficulties,
@@ -192,8 +203,8 @@ class FlashcardSessionService {
     );
   }
 
-  /// Creates the FlashcardSession document and its Flashcard sub-documents,
-  /// in the exact order [items] was received in. Returns the new session id.
+  /// Creates a new session document and one card document per generated
+  /// item, in the order [items] was received in. Returns the new session's ID.
   Future<String> createSession({
     required String email,
     required List<String> materialIds,
@@ -203,6 +214,7 @@ class FlashcardSessionService {
     required List<FlashcardGenerationItem> items,
     List<String> coveredTopics = const [],
   }) async {
+    // Reserve the new session's document ID.
     final sessionRef = _sessionsRef.doc();
     final session = FlashcardSession(
       sessionId: sessionRef.id,
@@ -217,6 +229,7 @@ class FlashcardSessionService {
       coveredTopics: coveredTopics,
     );
     try {
+      // Save the session and every one of its cards in one batch.
       final batch = _firestore.batch();
       batch.set(sessionRef, session.toFirestore());
       for (var i = 0; i < items.length; i++) {
@@ -240,9 +253,7 @@ class FlashcardSessionService {
     }
   }
 
-  /// One session's full document — used by [retake] to read the source
-  /// session's `rootSessionId`/`coveredTopics`/settings before generating
-  /// its replacement.
+  /// Gets one session's full document.
   Future<FlashcardSession> fetchSession(String sessionId) async {
     try {
       final doc = await _sessionsRef.doc(sessionId).get();
@@ -252,11 +263,8 @@ class FlashcardSessionService {
     }
   }
 
-  /// Every session in [sessionId]'s retake group (its `rootSessionId`'s
-  /// original plus every retake made from it so far) — used by [retake] to
-  /// compute the next retake's `retakeNumber`. Single-field filter, no
-  /// `orderBy`, so (like [watchSessions]) this never needs a composite
-  /// index.
+  /// Gets every session that shares the given retake group: the original
+  /// plus every retake made from it so far.
   Future<List<FlashcardSession>> _fetchSessionsInGroup(
     String rootSessionId,
   ) async {
@@ -266,8 +274,7 @@ class FlashcardSessionService {
     return snap.docs.map(FlashcardSession.fromFirestore).toList();
   }
 
-  /// A session's flashcards in their current stored order (see
-  /// [Flashcard.cardIndex]) — used by both Resume and Review Pass.
+  /// Gets a session's flashcards in their saved order.
   Future<List<Flashcard>> fetchFlashcards(String sessionId) async {
     try {
       final snap = await _cardsRef(sessionId).orderBy('cardIndex').get();
@@ -277,9 +284,10 @@ class FlashcardSessionService {
     }
   }
 
-  /// Persists a rating tap on a non-final card: the card's [status], and the
-  /// session's running counts/index. Sets absolute values (rather than
-  /// incrementing) so a retry after a failed write is safe to repeat.
+  /// Saves a rating tap on a card that is not the session's last one: the
+  /// card's review status and the session's running counts and index. Sets
+  /// absolute values, not increments, so a retry after a failed write is
+  /// safe to repeat.
   Future<void> markFlashcard({
     required String sessionId,
     required String flashcardId,
@@ -289,6 +297,7 @@ class FlashcardSessionService {
     required int needsReviewCount,
   }) async {
     try {
+      // Save the card's rating and the session's running counts together.
       final batch = _firestore.batch();
       batch.update(_cardsRef(sessionId).doc(flashcardId), {
         'reviewStatus': status.toJson(),
@@ -304,14 +313,8 @@ class FlashcardSessionService {
     }
   }
 
-  /// Persists a rating tap on the final card: the card's [status], marks the
-  /// session completed, computes and stores `earnedPoints`, adds the same
-  /// amount to the student's `totalPoints` and updates `currentRank` to
-  /// match (see [_pointsAndRankUpdate]) — once, here, never again outside
-  /// of a fresh Retake completion — and records today's study activity for
-  /// the streak (mirrors `QuizSessionService.completeSession`'s own call;
-  /// Practice/Review rounds never call this method, so they never touch
-  /// the streak).
+  /// Saves a rating of the session's last card, marks the session completed,
+  /// awards points and updates the rank, and records today's study activity for the streak.
   Future<void> completeSession({
     required String sessionId,
     required String flashcardId,
@@ -321,13 +324,18 @@ class FlashcardSessionService {
     required int needsReviewCount,
     required DateTime completedAt,
   }) async {
+    // Turn the known-card count into earned points.
     final earnedPoints = calculateEarnedPoints(knownCount: knownCount);
     try {
+      // Work out the points and rank fields to add to this same batch.
       final studentUpdates = await _pointsAndRankUpdate(earnedPoints);
+      // Save the card, the session, and the student's points together in one batch.
       final batch = _firestore.batch();
+      // Save the student's rating of the last card (Know It or Needs Review).
       batch.update(_cardsRef(sessionId).doc(flashcardId), {
         'reviewStatus': status.toJson(),
       });
+      // Save the final state of the session: the counts, completion, time, and points.
       batch.update(_sessionsRef.doc(sessionId), {
         'currentFlashcardIndex': finalIndex,
         'knownCount': knownCount,
@@ -336,44 +344,26 @@ class FlashcardSessionService {
         'completedAt': Timestamp.fromDate(completedAt),
         'earnedPoints': earnedPoints,
       });
+      // Save the student's new total points and rank.
       batch.update(_studentDoc, studentUpdates);
+      // Write all three updates at once.
       await batch.commit();
+      // Record today as a day of study activity for the streak.
       await _streakService.recordStudyActivity(
         uid: uid,
         activityDate: completedAt,
       );
     } on FirebaseException catch (e) {
+      // Show a clear error message if saving fails.
       throw FlashcardFailure(_messageFor(e));
     }
   }
 
-  /// Retakes [sessionId] by generating a brand-new set of cards through the
-  /// Worker (via [_generationService]) — same settings as the source
-  /// session (materials/difficulties/count/customPrompt, all supplied by
-  /// the caller, which already has them from the session doc) plus
-  /// `isRetake: true` and `previousTopics` (the source session's own stored
-  /// [FlashcardSession.coveredTopics], never a union across the rest of the
-  /// retake group — see [buildPreviousTopics]) — then creates a brand-new
-  /// [FlashcardSession] document for the result, sharing the source's
-  /// `rootSessionId` and pointing `retakeOfSessionId` at it. The source
-  /// session and its existing cards are never written to or deleted: a
-  /// retake no longer overwrites, it adds a new entry to the same retake
-  /// group.
-  ///
-  /// Firestore is read once at the very start — [fetchSession] on the
-  /// source, purely to get its `coveredTopics` for `previousTopics` —
-  /// before the Worker is ever called; it is only WRITTEN once the Worker
-  /// succeeds (a non-empty result), so a failure of any kind (network,
-  /// timeout, or zero usable cards) creates nothing and leaves every
-  /// existing session completely unchanged. [FlashcardFailure] covers all
-  /// of these — zero cards is treated the same as a Firestore failure, not
-  /// a successful-but-empty retake.
-  ///
-  /// The new session's cards are all brand-new docs — [planRetakeCardWrites]
-  /// is still used (with `existingCount: 0`, since the new session starts
-  /// with none) so the write-building shape matches a pre-redesign retake
-  /// exactly; [batchSizes] still splits the writes into Firestore-safe
-  /// batches of at most 500 operations.
+  /// Retakes a session: generates a brand-new set of cards with the given settings,
+  /// then creates a brand-new session document for the result in the same retake group.
+  /// The source session and its existing cards are never changed or deleted.
+  /// Nothing is written unless generation succeeds with at least one card; a failure 
+  /// of any kind leaves every existing session unchanged.
   Future<RetakeOutcome> retake({
     required String sessionId,
     required List<String> materialIds,
@@ -381,9 +371,11 @@ class FlashcardSessionService {
     required int count,
     String? customPrompt,
   }) async {
+    // Read the source session for its covered topics and settings.
     final source = await fetchSession(sessionId);
     final previousTopics = buildPreviousTopics(source.coveredTopics);
 
+    // Generate the new cards with the same retake topics avoided.
     final result = await _generationService.generateFlashcards(
       materialIds: materialIds,
       difficulties: difficulties,
@@ -393,10 +385,12 @@ class FlashcardSessionService {
       previousTopics: previousTopics,
     );
 
+    // Stop if generation produced no usable cards.
     if (result.items.isEmpty) {
       throw FlashcardFailure(result.note ?? kFlashcardNoItemsMessage);
     }
 
+    // Find the next retake number within the source's retake group.
     final group = await _fetchSessionsInGroup(source.rootSessionId);
     final retakeNumber = nextRetakeNumber(group.map((s) => s.retakeNumber));
 
@@ -417,17 +411,14 @@ class FlashcardSessionService {
       numberOfFlashcards: result.items.length,
     );
 
-    // A new session always starts with zero existing cards, so this plan
-    // is always "add every one of them" (overwriteCount 0) — called anyway
-    // so the write-building shape here still reuses the exact same
-    // function the pre-redesign retake used.
+    // A new session always starts with zero existing cards, so every
+    // generated item is a card to add, none to overwrite.
     final plan = planRetakeCardWrites(existingCount: 0, newCount: result.items.length);
+    // Confirm the assumption above actually holds.
     assert(plan.overwriteCount == 0 && plan.addCount == result.items.length);
     final newCardsCollection = _cardsRef(newSessionRef.id);
 
-    // Every write this retake needs, in one flat list — the new session
-    // doc, then every one of its (all brand-new) cards — sliced into
-    // Firestore-sized batches below.
+    // Every write this retake needs: the new session, then every new card.
     final writes = <void Function(WriteBatch batch)>[
       (batch) => batch.set(newSessionRef, newSession.toFirestore()),
       for (var i = 0; i < result.items.length; i++)
@@ -450,6 +441,7 @@ class FlashcardSessionService {
     ];
 
     try {
+      // Commit the writes in Firestore-safe batches of at most 500.
       var start = 0;
       for (final size in batchSizes(totalOperations: writes.length)) {
         final batch = _firestore.batch();
@@ -457,6 +449,7 @@ class FlashcardSessionService {
           write(batch);
         }
         await batch.commit();
+        // Move past the writes just committed, to the next batch's start.
         start += size;
       }
     } on FirebaseException catch (e) {
@@ -471,10 +464,10 @@ class FlashcardSessionService {
     );
   }
 
-  /// Deletes the session document and every one of its flashcard
-  /// sub-documents.
+  /// Deletes a session and every one of its flashcards.
   Future<void> deleteSession({required String sessionId}) async {
     try {
+      // Read all the session's cards so each one can be deleted too.
       final cardsSnap = await _cardsRef(sessionId).get();
       final batch = _firestore.batch();
       for (final doc in cardsSnap.docs) {

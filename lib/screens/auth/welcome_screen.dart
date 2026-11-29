@@ -5,10 +5,14 @@ import '../../widgets/app_button.dart';
 import 'create_account_screen.dart';
 import 'login_screen.dart';
 
-/// A1 — the entry point: logo, tagline, and the two ways into the app.
+/// The app's entry point for a signed-out student: logo, tagline, and
+/// the two ways in (Log In or Create Account). Shown by `main.dart`
+/// whenever no user is signed in.
 class WelcomeScreen extends StatelessWidget {
+  /// Builds the screen.
   const WelcomeScreen({super.key});
 
+  /// Builds the logo and tagline, and the Log In/Create Account buttons.
   @override
   Widget build(BuildContext context) {
     return Scaffold(

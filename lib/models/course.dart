@@ -5,6 +5,7 @@ import '../utils/default_colors.dart';
 /// A course a student organizes their study materials under.
 /// Stored at users/{uid}/courses/{courseId}.
 class Course {
+  /// Builds a course from its fields.
   Course({
     required this.courseId,
     required this.courseName,
@@ -24,8 +25,10 @@ class Course {
   /// Owning student's email (foreign key to Student).
   final String email;
 
+  /// Builds a course from a Firestore document.
   factory Course.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
+    // Fall back to the default color when none is stored or it is empty.
     final storedColor = data['color'] as String?;
     return Course(
       courseId: doc.id,
@@ -37,6 +40,7 @@ class Course {
     );
   }
 
+  /// Returns this course's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {'courseName': courseName, 'color': color, 'email': email};
   }

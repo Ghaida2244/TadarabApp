@@ -11,9 +11,12 @@ import '../../widgets/password_strength_bar.dart';
 import 'forgot_password_screen.dart';
 import 'login_screen.dart';
 
-/// A3 — Create Account, covering A3 default, A3b validation errors,
-/// A3c email-already-taken, and A3d loading as states of one screen.
+/// Creates a new student account: name, email, password with a strength
+/// bar, confirm password, and a link to log in instead. Opened from
+/// `welcome_screen.dart`, `login_screen.dart`, and
+/// `forgot_password_screen.dart`'s "Need an account?" link.
 class CreateAccountScreen extends StatefulWidget {
+  /// Builds the screen.
   const CreateAccountScreen({super.key, this.authService});
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -23,25 +26,52 @@ class CreateAccountScreen extends StatefulWidget {
   State<CreateAccountScreen> createState() => _CreateAccountScreenState();
 }
 
+/// Holds [CreateAccountScreen]'s form state and drives account creation.
 class _CreateAccountScreenState extends State<CreateAccountScreen> {
+  /// The service actually used, resolved once.
   late final _authService = widget.authService ?? AuthService();
+
+  /// The full name field's text.
   final _nameController = TextEditingController();
+
+  /// The email field's text.
   final _emailController = TextEditingController();
+
+  /// The password field's text.
   final _passwordController = TextEditingController();
+
+  /// The confirm-password field's text.
   final _confirmController = TextEditingController();
+
+  /// Tracks focus on the email field, to validate its format on blur.
   final _emailFocus = FocusNode();
 
+  /// Whether Create Account has been tapped at least once.
   bool _submitted = false;
+
+  /// Whether the email field has lost focus at least once.
   bool _emailTouched = false;
+
+  /// Whether the password field's text is hidden.
   bool _obscurePassword = true;
+
+  /// Whether the confirm-password field's text is hidden.
   bool _obscureConfirm = true;
+
+  /// Whether a create-account request is in flight.
   bool _loading = false;
+
+  /// The error banner's text, or null to show no banner.
   String? _serverErrorMessage;
+
+  /// Whether the current [_serverErrorMessage] is for a taken email.
   bool _emailTaken = false;
 
   @override
   void initState() {
     super.initState();
+    // Marks the email field touched once it has been focused and left,
+    // so its format error shows on blur rather than while still typing.
     _emailFocus.addListener(() {
       if (!_emailFocus.hasFocus) setState(() => _emailTouched = true);
     });
@@ -57,10 +87,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     super.dispose();
   }
 
+  /// The full name field's error, or null if there is none yet.
   String? get _nameError => _submitted && _nameController.text.trim().isEmpty
       ? 'Full name is required'
       : null;
 
+  /// The email field's error, or null if there is none yet.
   String? get _emailError {
     final email = _emailController.text.trim();
     if (_submitted && email.isEmpty) return 'Email is required';
@@ -72,6 +104,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     return null;
   }
 
+  /// The password field's error, or null if there is none yet.
   String? get _passwordError {
     final password = _passwordController.text;
     if (_submitted && password.isEmpty) return 'Password is required';
@@ -83,6 +116,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     return null;
   }
 
+  /// The confirm-password field's error, or null if there is none yet.
   String? get _confirmError {
     final confirm = _confirmController.text;
     if (_submitted && confirm.isEmpty) return 'Please re-enter your password';
@@ -94,10 +128,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     return null;
   }
 
-  /// Live match, independent of [_submitted] — unlike [_confirmError] (which
-  /// only fires after a submit attempt), the green border should appear as
-  /// soon as the two fields agree, not only after the user has tried to
-  /// submit once.
+  /// Whether the two password fields currently agree, independent of
+  /// [_submitted]: the green border should appear as soon as they match,
+  /// not only after a submit attempt.
   bool get _confirmMatches =>
       _confirmController.text.isNotEmpty &&
       AuthValidators.passwordsMatch(
@@ -105,12 +138,16 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         _confirmController.text,
       );
 
+  /// Returns the field state for the given text and error.
   AppFieldState _stateFor(String value, String? error) {
     if (error != null) return AppFieldState.error;
     if (value.isNotEmpty) return AppFieldState.filled;
     return AppFieldState.empty;
   }
 
+  /// Validates the fields, creates the account, and pops back to the
+  /// app's first route on success. Shows the error banner, and the
+  /// email-taken actions when relevant, on failure.
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
@@ -146,6 +183,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     }
   }
 
+  /// Builds the back chip, the error banner, the name/email/password/
+  /// confirm fields, the Create Account button, and the log-in link.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -160,6 +199,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Disabled while the request is in flight, so the chip ignores taps.
               BackButtonChip(
                 onTap: () => Navigator.of(context).pop(),
                 enabled: !_loading,
@@ -172,6 +212,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 style: AppTypography.subtitle,
               ),
               const SizedBox(height: 18),
+              // A taken email gets its own heading and Log in/Reset
+              // password actions; any other failure shows the generic
+              // heading with the service's own message as the body.
               if (_serverErrorMessage != null) ...[
                 AppErrorBanner(
                   heading: _emailTaken
@@ -220,6 +263,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 enabled: !_loading,
                 state: _stateFor(_nameController.text, _nameError),
                 errorText: _nameError,
+                // Rebuilds to refresh this field's border and error live.
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -233,6 +277,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 enabled: !_loading,
                 state: _stateFor(_emailController.text, _emailError),
                 errorText: _emailError,
+                // Rebuilds to refresh this field's border and error live.
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -244,6 +289,10 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 obscureText: _obscurePassword,
                 enabled: !_loading,
                 state: _stateFor(_passwordController.text, _passwordError),
+                // No errorText here: the error, helper text, or strength
+                // bar for this field are shown below it instead.
+                // Toggles the password's visibility; the icon shows the
+                // action, not the current state.
                 trailing: GestureDetector(
                   onTap: () =>
                       setState(() => _obscurePassword = !_obscurePassword),
@@ -255,9 +304,14 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                // Rebuilds to refresh this field's border and strength
+                // bar live.
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: AppSpacing.xs),
+              // While empty, shows the requirement hint or its own error
+              // instead of the strength bar; once there is text, shows
+              // the strength bar and, if invalid, the error below it.
               if (_passwordController.text.isEmpty)
                 if (_passwordError != null)
                   InlineFieldError(_passwordError!)
@@ -289,6 +343,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 borderColorOverride: _confirmError == null && _confirmMatches
                     ? AppColors.success
                     : null,
+                // Toggles the password's visibility; the icon shows the
+                // action, not the current state.
                 trailing: GestureDetector(
                   onTap: () =>
                       setState(() => _obscureConfirm = !_obscureConfirm),
@@ -300,6 +356,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                // Rebuilds to refresh this field's border, error, and
+                // match state live.
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 24),
@@ -310,6 +368,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 onPressed: _submit,
               ),
               const SizedBox(height: 18),
+              // Disabled while loading, same as the back chip above;
+              // dims to match via the color below.
               Center(
                 child: GestureDetector(
                   onTap: _loading

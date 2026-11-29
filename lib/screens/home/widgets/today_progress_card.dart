@@ -6,7 +6,10 @@ import '../../../services/streak_service.dart' show dateOnly, effectiveStreak;
 import '../../../theme/app_theme.dart';
 import '../../../widgets/dashed_border.dart';
 
+/// Sun–Sat single-letter headers for each [_DayCell].
 const _dayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/// Sun–Sat full weekday names, for [_WeekRow._buildCell]'s semantics label.
 const _weekdayNames = [
   'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
 ];
@@ -132,6 +135,7 @@ const _kPeekInset = _kPanelPadding - _kPagePadding;
 /// `HomeDataService.fetchWeeklyProgress` query, just for a different week's
 /// Sunday — and cached by week start for the life of this widget.
 class TodayProgressCard extends StatefulWidget {
+  /// Builds the card for the current week's [weeklyProgress].
   const TodayProgressCard({
     super.key,
     required this.weeklyProgress,
@@ -141,9 +145,17 @@ class TodayProgressCard extends StatefulWidget {
     required this.fetchWeek,
   });
 
+  /// The current week's study counts, re-fetched by the caller on reload.
   final WeeklyProgress weeklyProgress;
+
+  /// `Student.currentStreak` as last written on a session commit.
   final int currentStreak;
+
+  /// `Student.lastStudyDate`, used with [currentStreak] to tell whether
+  /// the streak is still actually alive as of [now].
   final DateTime? lastStudyDate;
+
+  /// Used to pick today's cell, and to re-derive the live streak.
   final DateTime now;
 
   /// Fetches a single week's data for the Sunday [weekStart] — the caller
@@ -155,16 +167,29 @@ class TodayProgressCard extends StatefulWidget {
   State<TodayProgressCard> createState() => _TodayProgressCardState();
 }
 
+/// Owns the week pager's cache, fetch tracking, and page controller.
 class _TodayProgressCardState extends State<TodayProgressCard> {
+  /// Built lazily by the pager's own [LayoutBuilder], once its width is
+  /// known.
   PageController? _pageController;
+
+  /// Each week's data, keyed by its Sunday. Seeded with the current week
+  /// on init; earlier weeks are added as [TodayProgressCard.fetchWeek]
+  /// resolves them.
   final Map<DateTime, WeeklyProgress> _cache = {};
+
+  /// Weeks with a [TodayProgressCard.fetchWeek] call already in flight, so
+  /// swiping back to a page that's already loading doesn't start a second
+  /// fetch for it.
   final Set<DateTime> _fetchingWeeks = {};
 
+  /// The current week's Sunday, as of [TodayProgressCard.now].
   DateTime get _currentWeekStart => startOfWeek(widget.now);
 
   @override
   void initState() {
     super.initState();
+    // Seed the current week so its page renders without a fetch.
     _cache[_currentWeekStart] = widget.weeklyProgress;
   }
 
@@ -184,6 +209,9 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
     super.dispose();
   }
 
+  /// Starts a [TodayProgressCard.fetchWeek] call for [weekStart] unless
+  /// one is already running, caching the result (or an empty week on
+  /// failure) when it resolves.
   void _ensureFetching(DateTime weekStart) {
     if (_fetchingWeeks.contains(weekStart)) return;
     _fetchingWeeks.add(weekStart);
@@ -207,6 +235,8 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
         });
   }
 
+  /// Animates the pager back to the current week's page, or jumps
+  /// straight there when animations are disabled.
   void _backToCurrentWeek() {
     final controller = _pageController;
     if (controller == null) return;
@@ -221,6 +251,8 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
     }
   }
 
+  /// Computes today's stat split and the live streak, then wraps
+  /// [_buildCard] in the clamped text scale.
   @override
   Widget build(BuildContext context) {
     final today = dateOnly(widget.now);
@@ -253,6 +285,8 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
     );
   }
 
+  /// Builds the navy card: the heading, [todayCount]'s question/flashcard
+  /// split, and the streak panel (header + week pager).
   Widget _buildCard(
     BuildContext context, {
     required DailyStudyCount todayCount,
@@ -360,13 +394,12 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
                       child: PageView.builder(
                         controller: _pageController,
                         // weeksBack increases with the index; reverse:true
-                        // makes swiping right (per the design's own
-                        // description) increase the index — i.e. go back a
-                        // week. Page 0 (the start, unreachable to swipe
-                        // past) is always the current week, so "future
-                        // weeks aren't reachable" and "no limit on how far
-                        // back" both fall out of plain Scrollable bounds —
-                        // no page-count constant needed.
+                        // makes swiping right increase the index — i.e. go
+                        // back a week. Page 0 (the start, unreachable to
+                        // swipe past) is always the current week, so
+                        // "future weeks aren't reachable" and "no limit on
+                        // how far back" both fall out of plain Scrollable
+                        // bounds — no page-count constant needed.
                         reverse: true,
                         itemBuilder: (context, weeksBack) =>
                             _buildWeekPage(weeksBack),
@@ -391,6 +424,9 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
     );
   }
 
+  /// Builds the page [weeksBack] weeks before the current one: the real
+  /// row once its data is cached, a placeholder row (and a fetch) while
+  /// it isn't.
   Widget _buildWeekPage(int weeksBack) {
     final weekStart = weekStartForWeeksBack(
       currentWeekStart: _currentWeekStart,
@@ -427,6 +463,7 @@ class _TodayProgressCardState extends State<TodayProgressCard> {
 /// a focusable Material widget, so there's no focus node to suppress in
 /// the first place).
 class _StreakHeader extends StatelessWidget {
+  /// Builds the header, showing [streakLabel] on the left.
   const _StreakHeader({
     required this.streakLabel,
     required this.weekStart,
@@ -434,6 +471,7 @@ class _StreakHeader extends StatelessWidget {
     required this.pageController,
   });
 
+  /// The "N-day streak" text.
   final String streakLabel;
 
   /// The *current* week's Sunday — only used to compute the month/range
@@ -441,9 +479,15 @@ class _StreakHeader extends StatelessWidget {
   /// [_HeaderRange] below reads the real page offset from [pageController]
   /// instead.
   final DateTime weekStart;
+
+  /// Called when the "back to this week" button is tapped.
   final VoidCallback onBackToCurrent;
+
+  /// Null before the pager has measured itself; passed straight to
+  /// [_HeaderRange].
   final PageController? pageController;
 
+  /// Builds the streak label and the range/back-button pair.
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -473,16 +517,27 @@ class _StreakHeader extends StatelessWidget {
 /// header in sync with whichever week is actually on screen (including
 /// mid-drag) without the whole card needing to rebuild per scroll frame.
 class _HeaderRange extends StatelessWidget {
+  /// Builds the range label, relative to [currentWeekStart].
   const _HeaderRange({
     required this.currentWeekStart,
     required this.pageController,
     required this.onBackToCurrent,
   });
 
+  /// The current week's Sunday, used to resolve whichever page is on
+  /// screen into a real calendar week.
   final DateTime currentWeekStart;
+
+  /// Null before the pager has measured itself, in which case the current
+  /// week's own label is shown.
   final PageController? pageController;
+
+  /// Called when the back button is tapped.
   final VoidCallback onBackToCurrent;
 
+  /// Builds the current week's label directly, or — once
+  /// [pageController] exists — rebuilds the label for whichever page is
+  /// on screen as the pager scrolls.
   @override
   Widget build(BuildContext context) {
     final controller = pageController;
@@ -504,6 +559,8 @@ class _HeaderRange extends StatelessWidget {
     );
   }
 
+  /// Builds the label for the week [weeksBack] weeks back, plus the back
+  /// button (invisible and inert when [weeksBack] is 0).
   Widget _rangeRow({required int weeksBack}) {
     final isCurrent = weeksBack == 0;
     final weekStart = weekStartForWeeksBack(
@@ -535,11 +592,16 @@ class _HeaderRange extends StatelessWidget {
   }
 }
 
+/// The small circular "back to this week" button shown beside an earlier
+/// week's range label.
 class _BackToCurrentWeekButton extends StatelessWidget {
+  /// Builds the button.
   const _BackToCurrentWeekButton({required this.onTap});
 
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the white circle with its double-chevron icon.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -566,12 +628,18 @@ class _BackToCurrentWeekButton extends StatelessWidget {
   }
 }
 
+/// One of the two "34 / questions" stats in the card's top row.
 class _TodayStat extends StatelessWidget {
+  /// Builds the stat for [value], captioned with [label].
   const _TodayStat({required this.value, required this.label});
 
+  /// The count to show, large.
   final int value;
+
+  /// The caption below [value] ("questions" or "flashcards").
   final String label;
 
+  /// Builds the value and its caption, stacked.
   @override
   Widget build(BuildContext context) {
     return Expanded(
@@ -606,20 +674,28 @@ class _TodayStat extends StatelessWidget {
 /// applies, since a week still loading is always an earlier, fully-past
 /// week, never the current one).
 class _WeekRow extends StatelessWidget {
+  /// Builds the real row for the week starting [weekStart].
   const _WeekRow({
     required this.weekStart,
     required DateTime this.now,
     required WeeklyProgress this.progress,
   });
 
+  /// Builds the loading placeholder for the week starting [weekStart].
   const _WeekRow.placeholder({required this.weekStart})
     : now = null,
       progress = null;
 
+  /// This week's Sunday.
   final DateTime weekStart;
+
+  /// Null only for [placeholder]; used to pick out today's cell.
   final DateTime? now;
+
+  /// This week's activity data, or null while still loading.
   final WeeklyProgress? progress;
 
+  /// Builds the 7 day cells in a row, evenly spaced.
   @override
   Widget build(BuildContext context) {
     final today = now == null ? null : dateOnly(now!);
@@ -634,6 +710,7 @@ class _WeekRow extends StatelessWidget {
     );
   }
 
+  /// Builds day [i] of the week (0 = Sunday) as a [_DayCell].
   Widget _buildCell(int i, DateTime? today) {
     final date = addDaysCalendar(weekStart, i);
     final isToday = today != null && date == today;
@@ -665,10 +742,11 @@ class _WeekRow extends StatelessWidget {
 }
 
 /// One day's cell — fill/border per [fillState] (see [DayCellFillState]),
-/// label per [labelOpacity] (see [dayCellLabelOpacity]). No count, no
-/// number: per the redesign, a cell only ever says whether that day had
-/// any activity at all.
+/// label per [labelOpacity] (see [dayCellLabelOpacity]). Shows no count or
+/// number: a cell only ever says whether that day had any activity at
+/// all.
 class _DayCell extends StatelessWidget {
+  /// Builds the cell.
   const _DayCell({
     required this.letter,
     required this.dayOfMonth,
@@ -677,12 +755,23 @@ class _DayCell extends StatelessWidget {
     required this.semanticsLabel,
   });
 
+  /// The single-letter weekday header, e.g. "S".
   final String letter;
+
+  /// The date number shown below [letter].
   final int dayOfMonth;
+
+  /// This cell's fill/border state.
   final DayCellFillState fillState;
+
+  /// Opacity of the "$letter $dayOfMonth" label.
   final double labelOpacity;
+
+  /// The full label read by screen readers, in place of the cell's own
+  /// visible text.
   final String semanticsLabel;
 
+  /// Builds the colored/dashed box and its date label below it.
   @override
   Widget build(BuildContext context) {
     final active = fillState == DayCellFillState.active;

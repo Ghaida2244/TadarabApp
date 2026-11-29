@@ -2,20 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Wraps a single card (whatever [cardBuilder] returns — the latest
-/// attempt, rendered without its own action buttons or delete button when
-/// [stackSize] is 2+, per the Retake Stacks design) with up to two "peek"
-/// layers behind it, and makes the whole thing tappable to open the
-/// group's focus view. Feature-agnostic — Quiz and Flashcards both use
-/// this for their Sessions list's grouped-by-retake-chain cards; see
-/// [groupSessionsIntoStacks] (lib/logic/session_stacking.dart) for the
-/// grouping itself.
-///
-/// Exact values from docs/mockups/redesign-handoff_stacks_quiz_flashcard/
-/// .../SessionStackCard.dc.html's hand-off spec (LAYERS / RESERVED SPACE
-/// rows) — "1a below" look only, the approved option (older attempts peek
-/// out below the top card, not above).
+/// Wraps a single session card with up to two "peek" layers behind it
+/// when its retake chain has more than one attempt, and makes the whole
+/// thing tappable to open the group's focus view. Shared by the Quiz and
+/// Flashcards Sessions lists and the Home Upcoming section for their
+/// grouped-by-retake-chain cards; see `groupSessionsIntoStacks` in
+/// `lib/logic/session_stacking.dart` for the grouping itself.
 class SessionStackCard extends StatelessWidget {
+  /// Builds the card, with peek layers behind it when [stackSize] is 2+.
   const SessionStackCard({
     super.key,
     required this.stackSize,
@@ -23,38 +17,41 @@ class SessionStackCard extends StatelessWidget {
     this.onOpenStack,
   });
 
-  /// Total attempts in this group. 1 renders [cardBuilder] alone, with no
-  /// peek layers and no tap-to-open — a plain card is the caller's own
-  /// business, same as before stacking existed.
+  /// Total attempts in this group. 1 renders [cardBuilder] alone, with
+  /// no peek layers and no tap-to-open.
   final int stackSize;
 
-  /// Builds the latest attempt's card — the caller decides whether to
-  /// render its action buttons/delete button (hidden when [stackSize] is
-  /// 2+, per the design's "Stack buttons: Hide").
+  /// Builds the latest attempt's card. The caller decides whether to
+  /// show its own action/delete buttons, hidden when [stackSize] is 2+.
   final WidgetBuilder cardBuilder;
 
-  /// Opens the group's focus view. Only ever invoked when [stackSize] is
-  /// 2+ — a lone card ignores taps here entirely.
+  /// Opens the group's focus view. Only ever invoked when [stackSize]
+  /// is 2+; a lone card ignores taps here entirely.
   final VoidCallback? onOpenStack;
 
+  /// Whether this group has more than one attempt.
   bool get _stacked => stackSize > 1;
+
+  /// How many peek layers to draw, capped at 2.
   int get _peeks => _stacked ? (stackSize - 1).clamp(0, 2) : 0;
 
-  // SPEC: "Layer 1: fill #F7F8FD, border 2dp #E2E6F5. Layer 2: fill
-  // #EEF0FF, same border." — both are already AppColors tokens.
+  /// The nearest peek layer's fill color.
   static const _layer1Fill = AppColors.surfaceMuted;
+
+  /// The farther peek layer's fill color.
   static const _layer2Fill = AppColors.cardTint;
+
+  /// The peek layers' border color.
   static const _peekBorder = AppColors.borderDefault;
 
   @override
   Widget build(BuildContext context) {
     final peeks = _peeks;
+    // Render a plain card when there is nothing to stack.
     if (peeks == 0) return cardBuilder(context);
 
-    // SPEC: "The stack reserves 8dp × visible layers below the card... so
-    // it never overlaps the next card or a header... Wrap the stack in
-    // AnimatedSize so the space changes smoothly when an attempt is
-    // deleted."
+    // Reserve extra space below the card per visible peek layer, animated
+    // so the space changes smoothly if an attempt is later deleted.
     return AnimatedSize(
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOut,
@@ -83,18 +80,14 @@ class SessionStackCard extends StatelessWidget {
     );
   }
 
+  /// Builds one peek layer, positioned behind the top card. Each layer
+  /// keeps its own drop shadow, a deliberate choice over a flat, no-shadow
+  /// layer.
   Widget _peekLayer({
     required double bottomOffset,
     required double inset,
     required Color fill,
   }) {
-    // SPEC: "each 44dp tall... Horizontal inset 10dp per side per layer...
-    // Same radius 22. No shadow on layers." — the hand-off's live prototype
-    // (SessionStackCard.dc.html) additionally gives each peek layer its
-    // own drop shadow (`peekShadow`, '0 4px 0 rgba(11,15,91,.14)') in the
-    // "below" look specifically, which reads better against the card's
-    // own hard-offset shadow than no shadow at all — kept from the
-    // prototype's actual code over the summary table's "no shadow" line.
     return Positioned(
       left: inset,
       right: inset,

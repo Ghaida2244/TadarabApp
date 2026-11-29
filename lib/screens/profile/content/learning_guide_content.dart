@@ -1,22 +1,15 @@
+// Copy and colors for the Learning Guide, rendered by
+// learning_guide_screen.dart: a heading and two GuidePointsTiles
+// (kGuidePointsTiles), then a rank-progress line and six GuideItem
+// explainer cards (kGuideItems), in that order.
+
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
 
-
-/// Copy and colours for the "lively" Learning Guide.
-///
-/// Started from the Profile design handoff's `GUIDE` constant. The Retake
-/// paragraph has since been corrected against the code — see the note on
-/// that item. The Streak paragraph previously carried a note about a known
-/// gap between the copy and current behaviour (Flashcards didn't advance
-/// the streak); that gap is closed — see the note on that item.
-///
-/// The handoff ships two variants of this screen and its own prop default
-/// — and its code fallback — both say **lively**, so that is the one built.
-/// The "classic" variant would render it with the same block layout as the
-/// other three About documents.
 /// A "how to earn points" tile.
 class GuidePointsTile {
+  /// Builds the tile.
   const GuidePointsTile({
     required this.label,
     required this.points,
@@ -35,13 +28,19 @@ class GuidePointsTile {
   /// "per correct answer" / "per card marked Known".
   final String unit;
 
+  /// The tile's icon and value color.
   final Color color;
+
+  /// The tile's background tint.
   final Color tint;
+
+  /// The tile's icon.
   final IconData icon;
 }
 
 /// An explainer card lower down the guide.
 class GuideItem {
+  /// Builds the card.
   const GuideItem({
     required this.heading,
     required this.body,
@@ -51,10 +50,19 @@ class GuideItem {
     this.scope,
   });
 
+  /// The card's heading, e.g. "Retake".
   final String heading;
+
+  /// The card's explanatory paragraph.
   final String body;
+
+  /// The card's icon and heading-adjacent color.
   final Color color;
+
+  /// The card's background tint.
   final Color tint;
+
+  /// The card's icon.
   final IconData icon;
 
   /// The chip beside the heading, e.g. "LEARNING MODE"; null when the item
@@ -65,13 +73,9 @@ class GuideItem {
 /// The eyebrow above the points tiles.
 const kGuideEarnHeading = 'HOW TO EARN POINTS';
 
-/// The two point values, which match the code that actually awards them
-/// (`pointsPerCorrectAnswer` = 4 and `kPointsPerKnownFlashcard` = 2).
-///
-/// Icons match the Study Tools tiles on Course Detail (course_detail_screen
-/// .dart's `_StudyTools` — the one place in the app that pairs a Quiz icon
-/// with a Flashcards icon the same way these tiles do), so the same thing
-/// has the same icon everywhere a student picks between them.
+/// The two point values, matching `pointsPerCorrectAnswer` (4) and
+/// `kPointsPerKnownFlashcard` (2). Icons match Course Detail's Study
+/// Tools tiles, so a Quiz/Flashcards choice looks the same everywhere.
 const kGuidePointsTiles = [
   GuidePointsTile(
     label: 'Quiz',
@@ -91,25 +95,20 @@ const kGuidePointsTiles = [
   ),
 ];
 
-/// The "Rank Progress" card's heading and line.
+/// The "Rank Progress" card's heading.
 const kGuideRankHeading = 'Rank Progress';
+
+/// The "Rank Progress" card's line.
 const kGuideRankBody =
     'Points move you through 10 ranks. Nothing else affects it.';
 
-/// The six explainer cards, in the design's order.
+/// The six explainer cards, in display order.
 const kGuideItems = [
   GuideItem(
     heading: 'Difficulty Levels',
-    // Phrased from the Worker's own DIFFICULTY_DEFINITIONS
-    // (worker/src/generation.js) — the only definition of what each level
-    // means to the generator, shared as-is by quiz and flashcard
-    // generation (same `difficultyLines` block, not branched by type).
-    // Level names match the setup screens' own labels exactly (Easy/
-    // Medium/Hard — quiz_setup_screen.dart's `_difficultyLabel` and
-    // flashcard_setup_screen.dart's `_DifficultyPicker._labels`). One
-    // level per line (plain \n — the Text widget rendering this already
-    // uses a 1.5 line height, so no extra spacing is needed) so the three
-    // levels read as a short list rather than one run-on sentence.
+    // Matches the generation service's own difficulty definitions,
+    // shared as-is by quiz and flashcard generation. One level per line
+    // (plain \n) so the three read as a short list, not a run-on sentence.
     body:
         'Before generating, you choose one or more difficulty levels.\n'
         'Easy: recall a fact, term, or worked example from your material.\n'
@@ -123,11 +122,9 @@ const kGuideItems = [
   ),
   GuideItem(
     heading: 'Retake',
-    // Corrected against the code: `QuizSessionService.retakeSession`
-    // creates a brand-new session and never touches the source, and each
-    // retake's completion runs its own `totalPoints` increment — so results
-    // and points accumulate in a stack rather than being replaced. The
-    // handoff's original wording said the opposite.
+    // `QuizSessionService.retakeSession` creates a brand-new session
+    // rather than overwriting the source, and each retake's own
+    // completion increments `totalPoints` again.
     body:
         'Redoes the session with the same settings but new questions or '
         'cards. Your original session is kept, and each retake earns its '
@@ -168,11 +165,9 @@ const kGuideItems = [
   ),
   GuideItem(
     heading: 'Streak',
-    // Describes the rule CLAUDE.md specifies. `StreakService
-    // .recordStudyActivity` is now called from both `QuizSessionService`
-    // (completeSession/submitExamSession) and `FlashcardSessionService`
-    // (completeSession) — the copy matches actual behaviour now, no
-    // known gap.
+    // `StreakService.recordStudyActivity` runs from both
+    // `QuizSessionService` and `FlashcardSessionService`'s completion
+    // paths, so either kind of session keeps the streak alive.
     body:
         'Finish one full session (quiz or flashcards) each day to keep your '
         'streak alive.',

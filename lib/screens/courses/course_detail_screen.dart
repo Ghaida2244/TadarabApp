@@ -20,12 +20,17 @@ import '../quiz/quiz_sessions_screen.dart';
 import 'widgets/upload_material_sheet.dart';
 
 /// A course's detail screen: Study Tools (locked until the first material
-/// exists), the materials list with type filters, and the trash icon that
-/// starts the delete-course flow (courses_material_upload_spec.md §1/§3/§4).
+/// exists), the materials list with search and sort, and the header's
+/// trash icon that starts the delete-course flow. Opened from
+/// `courses_list_screen.dart`'s course rows and from `home_screen.dart`'s
+/// course picker, when a picked course turns out to have no materials
+/// yet.
 ///
-/// Pops `true` if the course was deleted or its materials changed, so
-/// [CoursesListScreen] knows to reload its "N materials" counts.
+/// Pops `true` if the course was deleted or its materials changed, so the
+/// caller knows to reload its own course/material counts. The system back
+/// gesture closes the screen the same way: see the `PopScope` in [build].
 class CourseDetailScreen extends StatefulWidget {
+  /// Builds the screen for [course].
   const CourseDetailScreen({
     super.key,
     required this.uid,
@@ -35,8 +40,13 @@ class CourseDetailScreen extends StatefulWidget {
     this.pickFile,
   });
 
+  /// The signed-in student's ID.
   final String uid;
+
+  /// The course this screen shows.
   final Course course;
+
+  /// Overridable for tests; defaults to the real Firebase-backed service.
   final CoursesService? coursesService;
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -49,13 +59,25 @@ class CourseDetailScreen extends StatefulWidget {
   State<CourseDetailScreen> createState() => _CourseDetailScreenState();
 }
 
+/// Holds [CourseDetailScreen]'s loaded materials, the search text and
+/// sort order applied to them, and which delete (the whole course or one
+/// material) is currently in flight.
 class _CourseDetailScreenState extends State<CourseDetailScreen> {
+  /// Real service unless [CourseDetailScreen.coursesService] overrides it.
   late final _service = widget.coursesService ?? CoursesService();
+
+  /// This course's materials, for the materials list and Study Tools'
+  /// lock state.
   late Future<List<StudyMaterial>> _materials = _service.fetchMaterials(
     widget.uid,
     widget.course.courseId,
   );
+
+  /// True once the course was deleted or a material was added or
+  /// deleted. Returned as the pop result so the caller knows to reload.
   bool _changed = false;
+
+  /// True while the whole-course delete request is in flight.
   bool _deleting = false;
 
   /// IDs of materials currently being deleted — tracked per-row (not one
@@ -63,13 +85,16 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   /// freeze the rest of the list.
   final Set<String> _deletingMaterialIds = {};
 
-  // Search/sort are deliberately plain State fields, not persisted
-  // anywhere — leaving this screen (it's always pushed, never kept alive
-  // in an IndexedStack the way Home's tabs are) disposes this whole State,
-  // so "reset when leaving the screen" falls out of the normal widget
-  // lifecycle with no extra code needed.
+  /// Backs the search field. Search text and sort choice live as plain
+  /// State fields, not persisted: this screen is always pushed, never
+  /// kept alive in an `IndexedStack` the way Home's tabs are, and leaving
+  /// it disposes this whole State, resetting both with no extra code.
   final TextEditingController _searchController = TextEditingController();
+
+  /// The current search text, matched by `filterMaterialsByQuery`.
   String _searchQuery = '';
+
+  /// The current sort choice, applied by `sortMaterials`.
   MaterialSortOrder _sortOrder = MaterialSortOrder.newestFirst;
 
   @override
@@ -78,25 +103,31 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     super.dispose();
   }
 
+  /// Updates the search query.
   void _onSearchChanged(String value) {
     setState(() => _searchQuery = value);
   }
 
+  /// Clears the search field and query.
   void _clearSearch() {
     _searchController.clear();
     setState(() => _searchQuery = '');
   }
 
+  /// Updates the sort choice.
   void _onSortChanged(MaterialSortOrder order) {
     setState(() => _sortOrder = order);
   }
 
+  /// Re-fetches [_materials].
   void _reload() {
     setState(() {
       _materials = _service.fetchMaterials(widget.uid, widget.course.courseId);
     });
   }
 
+  /// Opens the Upload Material sheet with [existingMaterials] (for its own
+  /// duplicate-title check), and reloads if a material was actually added.
   Future<void> _openUpload(List<StudyMaterial> existingMaterials) async {
     final added = await showUploadMaterialSheet(
       context: context,
@@ -113,6 +144,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     }
   }
 
+  /// Pushes `QuizSessionsScreen` for this course, named
+  /// [quizSessionsRouteName] so a deeper Quiz screen can pop straight
+  /// back to it.
   void _openQuiz() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -126,6 +160,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     );
   }
 
+  /// Pushes [FlashcardSessionsScreen] for this course, named
+  /// [flashcardSessionsRouteName] so a deeper Flashcards screen can pop
+  /// straight back to it.
   void _openFlashcards() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -140,6 +177,11 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     );
   }
 
+  /// Confirms, then deletes the whole course through `CoursesService
+  /// .deleteCourse`: its materials (Firestore and Storage), its calendar
+  /// events (with their reminders), and its quiz and flashcard sessions
+  /// (with their questions or flashcards), then the course document
+  /// itself. Pops `true` on success; shows a retryable error on failure.
   Future<void> _confirmDelete() async {
     final confirmed = await showConfirmDialog(
       context,
@@ -169,6 +211,11 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     }
   }
 
+  /// Confirms, then deletes one material through `CoursesService
+  /// .deleteMaterial`: its Firestore document and its Storage file.
+  /// Leaves the course, its other materials, and any sessions made from
+  /// it untouched. Tracks the deleting state per material in
+  /// [_deletingMaterialIds], not [_deleting].
   Future<void> _confirmDeleteMaterial(StudyMaterial material) async {
     final confirmed = await showConfirmDialog(
       context,
@@ -208,6 +255,8 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     }
   }
 
+  /// Builds the header and, for the materials future, the loading,
+  /// error, has-materials, or empty-materials layout.
   @override
   Widget build(BuildContext context) {
     final courseColor = parseHexColor(widget.course.color);
@@ -216,6 +265,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
       value: statusBarStyleFor(courseColor),
       child: PopScope(
         canPop: false,
+        // Replays every pop attempt (the header's back button, or the
+        // system back gesture) as a pop carrying [_changed], instead of
+        // letting the system pop with no result.
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
           Navigator.of(context).pop(_changed);
@@ -261,22 +313,13 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                               onQuizTap: _openQuiz,
                               onFlashcardsTap: _openFlashcards,
                             )
-                          // No materials yet: Study Tools stays fixed at the
-                          // top (locked, as always); the "Add your first
-                          // material" card — including its own "Course
-                          // materials" heading, see _EmptyMaterials — centers
-                          // in the remaining space below it, both
-                          // horizontally and vertically. Expanded needs a
-                          // bounded parent, so it wraps the LayoutBuilder
-                          // (legitimate here — this outer Column is itself
-                          // inside the grandparent's Expanded, so bounded) —
-                          // not anything inside the SingleChildScrollView's
-                          // child slot below, which always gets an unbounded
-                          // max height; centering there is done by the inner
-                          // Column's own `mainAxisAlignment: center` against
-                          // a ConstrainedBox(minHeight:) floor instead, the
-                          // standard "center if it fits, scroll if it
-                          // doesn't" pattern, so a short screen scrolls
+                          // No materials yet: Study Tools stays fixed at
+                          // the top (locked); [_EmptyMaterials] centers
+                          // below it, both ways. LayoutBuilder needs a
+                          // bounded parent (this Column sits in the
+                          // grandparent's own Expanded); centering itself
+                          // uses ConstrainedBox(minHeight:) plus a
+                          // centered Column — a short screen scrolls
                           // instead of overflowing.
                           : Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,7 +379,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 }
 
+/// The colored header: back and delete buttons, then the course name.
 class _Header extends StatelessWidget {
+  /// Builds the header for [course], tinted [color].
   const _Header({
     required this.course,
     required this.color,
@@ -344,11 +389,20 @@ class _Header extends StatelessWidget {
     required this.onDelete,
   });
 
+  /// The course this header names.
   final Course course;
+
+  /// The header's background — the course's own color.
   final Color color;
+
+  /// Called when the back button is tapped.
   final VoidCallback onBack;
+
+  /// Called when the delete button is tapped, or null to disable it
+  /// while a delete is already in flight.
   final VoidCallback? onDelete;
 
+  /// Builds the back/delete row and the course name below it.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -386,12 +440,18 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// A translucent-white circle icon button, dimmed when [onTap] is null.
 class _CircleButton extends StatelessWidget {
+  /// Builds the button for [icon].
   const _CircleButton({required this.icon, required this.onTap});
 
+  /// The icon to show.
   final IconData icon;
+
+  /// Called when tapped, or null to show it disabled.
   final VoidCallback? onTap;
 
+  /// Builds the circle and its icon.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -416,11 +476,15 @@ class _CircleButton extends StatelessWidget {
   }
 }
 
+/// Shown when the materials fetch fails: a message and a retry button.
 class _ErrorState extends StatelessWidget {
+  /// Builds the error state.
   const _ErrorState({required this.onRetry});
 
+  /// Called when "Retry" is tapped.
   final VoidCallback onRetry;
 
+  /// Builds the centered message and retry button.
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -448,17 +512,28 @@ class _ErrorState extends StatelessWidget {
   }
 }
 
+/// The "Study tools" heading and its Quiz/Flashcards tiles. Dimmed and
+/// untappable while [unlocked] is false — the course has no materials yet.
 class _StudyTools extends StatelessWidget {
+  /// Builds the row, unlocked when the course has at least one material.
   const _StudyTools({
     required this.unlocked,
     required this.onQuizTap,
     required this.onFlashcardsTap,
   });
 
+  /// Whether the tiles are tappable.
   final bool unlocked;
+
+  /// Called when the Quiz tile is tapped. The tile ignores taps while
+  /// locked.
   final VoidCallback onQuizTap;
+
+  /// Called when the Flashcards tile is tapped. The tile ignores taps
+  /// while locked.
   final VoidCallback onFlashcardsTap;
 
+  /// Builds the heading, the two tiles, and (while locked) the hint text.
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -480,8 +555,6 @@ class _StudyTools extends StatelessWidget {
                   background: AppColors.cardTint,
                   iconColor: AppColors.navy,
                   labelColor: AppColors.navy,
-                  // rgba(11,15,91,0.1) in the design handoff's own Quiz
-                  // tile (MaterialsSearchScreen.dc.html).
                   shadowColor: AppColors.navy.withValues(alpha: 0.1),
                   onTap: unlocked ? onQuizTap : null,
                 ),
@@ -494,8 +567,6 @@ class _StudyTools extends StatelessWidget {
                   background: AppColors.errorBannerBackground,
                   iconColor: AppColors.red,
                   labelColor: AppColors.errorBannerHeading,
-                  // rgba(227,27,35,0.18) in the design handoff's own
-                  // Flashcards tile (MaterialsSearchScreen.dc.html).
                   shadowColor: AppColors.red.withValues(alpha: 0.18),
                   onTap: unlocked ? onFlashcardsTap : null,
                 ),
@@ -515,7 +586,12 @@ class _StudyTools extends StatelessWidget {
   }
 }
 
+/// One Study Tools tile (Quiz or Flashcards). Drops its shadow while
+/// [onTap] is null: the whole row is already dimmed by [_StudyTools]'s
+/// `Opacity` when locked, so a disabled tile stays flat rather than
+/// showing a faded shadow.
 class _StudyToolTile extends StatelessWidget {
+  /// Builds the tile.
   const _StudyToolTile({
     required this.icon,
     required this.label,
@@ -526,14 +602,28 @@ class _StudyToolTile extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The tile's icon.
   final IconData icon;
+
+  /// The tile's label ("Quiz" or "Flashcards").
   final String label;
+
+  /// The icon badge's background.
   final Color background;
+
+  /// The icon's color.
   final Color iconColor;
+
+  /// The label text's color.
   final Color labelColor;
+
+  /// The tile's shadow color, shown only while [onTap] is set.
   final Color shadowColor;
+
+  /// Called when tapped, or null to show the tile disabled.
   final VoidCallback? onTap;
 
+  /// Builds the icon badge and label, tappable when [onTap] is set.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -543,11 +633,6 @@ class _StudyToolTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: background,
           borderRadius: BorderRadius.circular(22),
-          // Hard shadow (no blur), per the design handoff — but only when
-          // the tile is actually tappable: the whole Study Tools row is
-          // already wrapped in Opacity when locked (see _StudyTools), so
-          // a flat/disabled tile should look exactly as flat as it does
-          // today, not a faded shadow.
           boxShadow: onTap == null
               ? null
               : [BoxShadow(color: shadowColor, offset: const Offset(0, 3))],
@@ -582,14 +667,14 @@ class _StudyToolTile extends StatelessWidget {
 
 /// The "has materials" state's whole scrollable body: Study Tools and the
 /// "Course materials"/Upload row scroll away normally, while the search +
-/// sort row stays pinned under the course header (courses_material_
-/// upload_spec's materials-search redesign, variant 1a "Filled pill" —
-/// docs/mockups/design-handoff_MaterialsShearch/). A single outer
-/// GestureDetector dismisses the keyboard on any tap that isn't claimed by
-/// something more specific first (the search field itself, the sort
+/// sort row stays pinned under the course header. A single outer
+/// `GestureDetector` dismisses the keyboard on any tap not already
+/// claimed by something more specific (the search field, the sort
 /// button, a row's delete button, ...) — `translucent` so it still lets
 /// those claim the tap rather than racing them.
 class _MaterialsScrollView extends StatelessWidget {
+  /// Builds the body for [materials] (unfiltered; filtering and sorting
+  /// happen in [build]).
   const _MaterialsScrollView({
     required this.materials,
     required this.searchController,
@@ -605,28 +690,53 @@ class _MaterialsScrollView extends StatelessWidget {
     required this.onFlashcardsTap,
   });
 
+  /// This course's materials, before search/sort are applied.
   final List<StudyMaterial> materials;
+
+  /// Backs the search field.
   final TextEditingController searchController;
+
+  /// The current search text.
   final String searchQuery;
+
+  /// Called on every search keystroke.
   final ValueChanged<String> onSearchChanged;
+
+  /// Called when the search field's clear button is tapped.
   final VoidCallback onClearSearch;
+
+  /// The current sort choice.
   final MaterialSortOrder sortOrder;
+
+  /// Called when a sort option is chosen.
   final ValueChanged<MaterialSortOrder> onSortChanged;
+
+  /// Called when "+ Upload" is tapped.
   final VoidCallback onUpload;
+
+  /// Called with the row whose delete button was tapped.
   final ValueChanged<StudyMaterial> onDeleteMaterial;
+
+  /// IDs of materials currently being deleted, for their rows' spinners.
   final Set<String> deletingMaterialIds;
+
+  /// Called when the Quiz tile is tapped.
   final VoidCallback onQuizTap;
+
+  /// Called when the Flashcards tile is tapped.
   final VoidCallback onFlashcardsTap;
 
+  /// Filters and sorts [materials], then builds the pinned search/sort
+  /// header and the scrolling Study Tools, upload row, and material rows.
   @override
   Widget build(BuildContext context) {
     final visible = sortMaterials(
       filterMaterialsByQuery(materials, searchQuery),
       sortOrder,
     );
-    // Scales with the system text size (not just a fixed 46dp) so the
-    // pinned row can't clip/overflow under a large accessibility font —
-    // 46 is the design's own value at the default (1.0) scale.
+    // Scales with the system text size (not a fixed 46dp), so the pinned
+    // row can't clip or overflow under a large accessibility font; 46 is
+    // this row's own height at the default (1.0) scale.
     final scaledFontSize = MediaQuery.textScalerOf(context)
         .scale(_kSearchFieldFontSize);
     final fieldHeight = math.max(46.0, scaledFontSize * 1.6 + 20.0);
@@ -701,15 +811,21 @@ class _MaterialsScrollView extends StatelessWidget {
   }
 }
 
+/// The search field's font size, used both to style it and to compute
+/// [_MaterialsScrollView]'s pinned-header height.
 const _kSearchFieldFontSize = 15.0;
 
-/// Fixed-height sliver that pins the search + sort row under the header —
-/// [extent] is computed by the caller (see [_MaterialsScrollView]) from the
-/// current text scale, so it's never a compile-time constant here.
+/// Fixed-height sliver that pins the search + sort row under the header.
+/// [extent] is computed by the caller (see [_MaterialsScrollView]) from
+/// the current text scale; never a compile-time constant here.
 class _SearchSortHeaderDelegate extends SliverPersistentHeaderDelegate {
+  /// Builds the delegate, pinning [child] at [extent] tall.
   _SearchSortHeaderDelegate({required this.extent, required this.child});
 
+  /// The pinned header's fixed height.
   final double extent;
+
+  /// The pinned header's content.
   final Widget child;
 
   @override
@@ -718,6 +834,7 @@ class _SearchSortHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   double get maxExtent => extent;
 
+  /// Builds [child] on a white background.
   @override
   Widget build(
     BuildContext context,
@@ -731,17 +848,22 @@ class _SearchSortHeaderDelegate extends SliverPersistentHeaderDelegate {
     );
   }
 
+  /// Rebuilds when [extent] or [child] changes.
   @override
   bool shouldRebuild(covariant _SearchSortHeaderDelegate oldDelegate) {
     return extent != oldDelegate.extent || child != oldDelegate.child;
   }
 }
 
+/// The "Course materials" heading and "+ Upload" pill.
 class _MaterialsSectionHeader extends StatelessWidget {
+  /// Builds the header.
   const _MaterialsSectionHeader({required this.onUpload});
 
+  /// Called when "+ Upload" is tapped.
   final VoidCallback onUpload;
 
+  /// Builds the heading and the upload pill, spaced apart.
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -777,12 +899,13 @@ class _MaterialsSectionHeader extends StatelessWidget {
   }
 }
 
-/// The filled-pill search field + round sort button (variant 1a). Owns its
-/// own [FocusNode] purely for the field's focused-vs-not visual state
-/// (border/background) — the query text itself is fully controlled by the
-/// caller via [controller]/[onChanged], so nothing here is lost if this
-/// widget rebuilds.
+/// The filled-pill search field plus round sort button. Owns its own
+/// [FocusNode] purely for the field's focused-vs-not visual state
+/// (border/background) — the query text itself is fully controlled by
+/// the caller via [controller]/[onChanged], so nothing here is lost if
+/// this widget rebuilds.
 class _SearchSortRow extends StatefulWidget {
+  /// Builds the row at [fieldHeight] tall.
   const _SearchSortRow({
     required this.controller,
     required this.query,
@@ -793,20 +916,37 @@ class _SearchSortRow extends StatefulWidget {
     required this.fieldHeight,
   });
 
+  /// Backs the search field.
   final TextEditingController controller;
+
+  /// The current search text, used only to show or hide the clear button.
   final String query;
+
+  /// Called on every search keystroke.
   final ValueChanged<String> onChanged;
+
+  /// Called when the clear button is tapped.
   final VoidCallback onClear;
+
+  /// The current sort choice.
   final MaterialSortOrder sortOrder;
+
+  /// Called when a sort option is chosen.
   final ValueChanged<MaterialSortOrder> onSortChanged;
+
+  /// Height of the search field and the sort button, computed by the
+  /// caller from the current text scale.
   final double fieldHeight;
 
   @override
   State<_SearchSortRow> createState() => _SearchSortRowState();
 }
 
+/// Tracks whether the search field has focus, for its border/background.
 class _SearchSortRowState extends State<_SearchSortRow> {
   final FocusNode _focusNode = FocusNode();
+
+  /// Whether the search field currently has focus.
   bool _focused = false;
 
   @override
@@ -815,6 +955,7 @@ class _SearchSortRowState extends State<_SearchSortRow> {
     _focusNode.addListener(_handleFocusChange);
   }
 
+  /// Updates [_focused] to match the field's real focus state.
   void _handleFocusChange() {
     if (_focused != _focusNode.hasFocus) {
       setState(() => _focused = _focusNode.hasFocus);
@@ -828,6 +969,7 @@ class _SearchSortRowState extends State<_SearchSortRow> {
     super.dispose();
   }
 
+  /// Builds the search field and the sort button beside it.
   @override
   Widget build(BuildContext context) {
     final hasQuery = widget.query.isNotEmpty;
@@ -921,28 +1063,38 @@ class _SearchSortRowState extends State<_SearchSortRow> {
   }
 }
 
+/// Menu label for each [MaterialSortOrder].
 const _kSortOptionLabels = {
   MaterialSortOrder.newestFirst: 'Newest first',
   MaterialSortOrder.oldestFirst: 'Oldest first',
   MaterialSortOrder.aToZ: 'A to Z',
 };
 
+/// The round sort button: a `PopupMenuButton` that turns solid navy once
+/// a non-default sort is chosen.
 class _SortButton extends StatelessWidget {
+  /// Builds the button at [size] square.
   const _SortButton({
     required this.sortOrder,
     required this.onSortChanged,
     required this.size,
   });
 
+  /// The current sort choice, and the menu's initial selection.
   final MaterialSortOrder sortOrder;
+
+  /// Called when a sort option is chosen.
   final ValueChanged<MaterialSortOrder> onSortChanged;
+
+  /// The button's width and height, matching the search field's height.
   final double size;
 
+  /// Builds the button, then its popup menu's "SORT BY" label and one
+  /// row per [MaterialSortOrder].
   @override
   Widget build(BuildContext context) {
-    // "Applied" state (1a): the default (newestFirst) looks like the
-    // field's own idle fill; any other choice turns the button solid navy
-    // — no red dot (that's the outlined variant's own cue, not this one's).
+    // The default (newestFirst) looks like the field's own idle fill;
+    // any other choice turns the button solid navy.
     final applied = sortOrder != MaterialSortOrder.newestFirst;
 
     return Semantics(
@@ -1002,12 +1154,18 @@ class _SortButton extends StatelessWidget {
   }
 }
 
+/// One row in the sort popup menu: tinted and checked when [selected].
 class _SortMenuRow extends StatelessWidget {
+  /// Builds the row for [label].
   const _SortMenuRow({required this.label, required this.selected});
 
+  /// The sort option's display text.
   final String label;
+
+  /// Whether this is the current sort choice.
   final bool selected;
 
+  /// Builds the label and, when selected, the checkmark.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -1042,15 +1200,20 @@ class _SortMenuRow extends StatelessWidget {
   }
 }
 
-/// The "5 · No results" state: a search query that matched nothing. Same
-/// dashed-border, calm-empty-state look as [_EmptyMaterials] (reuses
-/// [AppColors.textOnDisabled] for the border, not a new color).
+/// Shown when a search query matches no material. Same calm-empty-state
+/// look as [_EmptyMaterials] (reuses `AppColors.textOnDisabled` for the
+/// border, not a new color).
 class _NoResultsCard extends StatelessWidget {
+  /// Builds the card for [query].
   const _NoResultsCard({required this.query, required this.onClear});
 
+  /// The search text shown in the "no results" message.
   final String query;
+
+  /// Called when "Clear search" is tapped.
   final VoidCallback onClear;
 
+  /// Builds the icon, message, and clear-search link.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -1115,7 +1278,10 @@ class _NoResultsCard extends StatelessWidget {
   }
 }
 
+/// One material's row: its type badge, title (with [query] highlighted),
+/// and a delete button that becomes a spinner while [isDeleting].
 class _MaterialRow extends StatelessWidget {
+  /// Builds the row for [material].
   const _MaterialRow({
     required this.material,
     required this.query,
@@ -1123,17 +1289,28 @@ class _MaterialRow extends StatelessWidget {
     required this.isDeleting,
   });
 
+  /// The material this row shows.
   final StudyMaterial material;
+
+  /// The current search text, used to highlight a matching title.
   final String query;
+
+  /// Called when the delete button is tapped.
   final VoidCallback onDelete;
+
+  /// Whether this specific material is being deleted.
   final bool isDeleting;
 
+  /// The title's base style, reused across the highlighted and
+  /// unhighlighted spans so both render identically apart from color.
   static const _titleStyle = TextStyle(
     fontSize: 15,
     fontWeight: FontWeight.w900,
     height: 1.25,
   );
 
+  /// Builds the type badge, the (possibly highlighted) title, and the
+  /// delete button or spinner.
   @override
   Widget build(BuildContext context) {
     final highlight = highlightMatch(material.title, query);
@@ -1217,11 +1394,16 @@ class _MaterialRow extends StatelessWidget {
   }
 }
 
+/// The "Course materials" heading and the zero-materials card: icon,
+/// message, upload button, and the accepted types/size line.
 class _EmptyMaterials extends StatelessWidget {
+  /// Builds the empty state.
   const _EmptyMaterials({required this.onUpload});
 
+  /// Called when "Upload material" is tapped.
   final VoidCallback onUpload;
 
+  /// Builds the heading, then the bordered card.
   @override
   Widget build(BuildContext context) {
     return Column(

@@ -5,22 +5,15 @@ import '../../../theme/app_theme.dart';
 import '../../../utils/event_time.dart';
 import '../calendar_styles.dart';
 
-/// The year view: twelve mini-months in a three-column grid, each a tappable
-/// card that opens that month in the detailed view.
+/// The year view: twelve mini-months in a three-column grid, each a
+/// tappable card that opens that month in the detailed view.
 ///
-/// Built to the handoff's two defaults — `yearMarkers = 'fill'` and
-/// `todayStyle = 'ring'`:
-///  * **fill** — a day that has events is filled with its first event's
-///    colour, right on the date. (The alternative, `dots`, would hang tiny
-///    dots underneath instead; not used.)
-///  * **ring** — today gets a pale red pill with a red ring around it and
-///    red text, scaled up slightly, rather than a solid red "Apple" dot.
-///
-/// Where a day is both today *and* has an event, the event's fill wins for
-/// the background and the ring is still drawn around it, per the handoff's
-/// `bg: fillHue ? fillHue : (isT ? '#FFE9EA' : 'transparent')` with
-/// `ring: isT ? '0 0 0 1.5px RED' : 'none'`.
+/// A day with events is filled with its first event's color, right on
+/// the date. Today gets a pale red pill with a red ring and red text,
+/// scaled up slightly, unless it also has an event — then the event's
+/// fill wins for the background, with the ring still drawn around it.
 class YearGrid extends StatelessWidget {
+  /// Builds the grid for [year].
   const YearGrid({
     super.key,
     required this.year,
@@ -69,6 +62,7 @@ class YearGrid extends StatelessWidget {
 
 /// One month card inside [YearGrid].
 class _MiniMonth extends StatelessWidget {
+  /// Builds the card for [month] of [year].
   const _MiniMonth({
     super.key,
     required this.year,
@@ -79,13 +73,25 @@ class _MiniMonth extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The year this month belongs to.
   final int year;
+
+  /// 1-based month number.
   final int month;
+
+  /// Every event the screen knows about, keyed by local calendar day.
   final Map<DateTime, List<CalendarEvent>> eventsByDay;
+
+  /// "Today", injected so tests are deterministic.
   final DateTime today;
+
+  /// Whether this card is the current real-world month.
   final bool isCurrentMonth;
+
+  /// Called when the card is tapped.
   final VoidCallback onTap;
 
+  /// Builds the month label and its 7-column day grid.
   @override
   Widget build(BuildContext context) {
     final cells = monthGridCells(DateTime(year, month, 1));
@@ -119,7 +125,7 @@ class _MiniMonth extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 2),
               child: Text(
-                // "Jan", "Feb" — the handoff's `mLabel.slice(0, 3)`.
+                // "Jan", "Feb" — the month name's first three letters.
                 kMonthNames[month - 1].substring(0, 3),
                 style: CalendarText.miniMonth(
                   isCurrentMonth ? AppColors.red : AppColors.navy,
@@ -141,8 +147,7 @@ class _MiniMonth extends StatelessWidget {
                         : _MiniDay(
                             day: day,
                             isToday: isSameDay(day, today),
-                            // `fill` mode paints the first event of the day
-                            // by time, matching the handoff's sort.
+                            // Paints the day's earliest event, by start time.
                             fillColor: _firstEventColor(day),
                           ),
                 ],
@@ -154,7 +159,7 @@ class _MiniMonth extends StatelessWidget {
     );
   }
 
-  /// The colour of the earliest event on [day], or null when it has none.
+  /// The color of the earliest event on [day], or null when it has none.
   Color? _firstEventColor(DateTime day) {
     final events = eventsByDay[day];
     if (events == null || events.isEmpty) return null;
@@ -166,16 +171,23 @@ class _MiniMonth extends StatelessWidget {
 
 /// A single date inside a mini-month.
 class _MiniDay extends StatelessWidget {
+  /// Builds the day cell for [day].
   const _MiniDay({
     required this.day,
     required this.isToday,
     required this.fillColor,
   });
 
+  /// The date this cell shows.
   final DateTime day;
+
+  /// Whether this is the real-world current date.
   final bool isToday;
+
+  /// The color to fill the cell with, or null to leave it unfilled.
   final Color? fillColor;
 
+  /// Builds the day number inside its fill, ring, or plain state.
   @override
   Widget build(BuildContext context) {
     final filled = fillColor != null;
@@ -185,8 +197,8 @@ class _MiniDay extends StatelessWidget {
 
     return Center(
       child: Transform.scale(
-        // The handoff nudges a ringed today up by 15% so the ring reads at
-        // this size; a filled cell stays at 1.
+        // Scales a ringed (not filled) today up slightly, to make the
+        // ring legible at this size. A filled cell stays at 1.
         scale: isToday && !filled ? 1.15 : 1,
         child: Container(
           key: ValueKey('mini-day-${day.month}-${day.day}'),

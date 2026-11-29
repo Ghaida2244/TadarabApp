@@ -2,28 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// The selected-state border: thinner and softer than a plain opaque
-/// [AppColors.navy] ring, while staying visible next to an unselected tile
-/// — shared by [ColorSwatchTile] and [CustomColorSwatchTile] so the two
-/// stay identical.
+/// The selected-state border's thickness, shared by [ColorSwatchTile]
+/// and [CustomColorSwatchTile] so the two stay identical.
 const double _kSelectedBorderWidth = 1.8;
+
+/// The selected-state border's opacity.
 const double _kSelectedBorderOpacity = 0.75;
 
-/// One rounded-square colour option in a colour-picking grid: Add course's
-/// preset swatches and Add Event's default/recent/selected tiles both use
-/// this, so the two screens' grids look and behave identically.
-///
-/// Shows a check when [selected], or — while [locked] — a dimmed tile with
-/// a lock "×" instead, since a colour already claimed elsewhere can't be
-/// picked (Add course's current "another course already has this colour"
-/// rule; [locked] simply defaults to false for a feature with no such
-/// concept, like Add Event).
-///
-/// [onRemove], when given, draws a small always-visible "×" badge on the
-/// tile's top corner with its own, larger invisible tap area — Add Event's
-/// way of letting a student drop one of her saved quick-colours. Add
-/// course never passes it, so its tiles are unaffected.
+/// One rounded-square color option in a color-picking grid, used by
+/// both Add Course's preset swatches and Add Event's default/recent/
+/// selected tiles, so the two screens' grids look and behave
+/// identically. Shows a check when [selected], or, while [locked], a
+/// dimmed tile with an "×" instead, since a color already claimed
+/// elsewhere can't be picked.
 class ColorSwatchTile extends StatelessWidget {
+  /// Builds the tile.
   const ColorSwatchTile({
     super.key,
     required this.color,
@@ -37,20 +30,28 @@ class ColorSwatchTile extends StatelessWidget {
   /// The swatch's fill.
   final Color color;
 
-  /// The same colour as a "#RRGGBB" string, for its accessibility label —
-  /// kept separate from [color] rather than derived from it, since both
-  /// callers already have the hex on hand and formatting it back out of a
-  /// [Color] is a feature-level concern ([hexFromColor] lives with the
-  /// Calendar's other colour helpers, not in this shared widgets folder).
+  /// The same color as a "#RRGGBB" string, for its accessibility
+  /// label. Kept separate from [color] rather than derived from it,
+  /// since converting a [Color] back to hex is handled by
+  /// `hexFromColor` in the Calendar's own color helpers, not here.
   final String hex;
 
+  /// Whether this tile is the currently picked color.
   final bool selected;
+
+  /// Whether this color is already claimed and can't be picked.
   final bool locked;
+
+  /// Called when the tile is tapped.
   final VoidCallback onTap;
 
-  /// Called when the remove badge is tapped. Null hides the badge entirely.
+  /// Called when the remove badge is tapped. Draws a small
+  /// always-visible "×" badge with its own larger tap area when given;
+  /// null hides the badge entirely.
   final VoidCallback? onRemove;
 
+  /// Builds the swatch, dimmed with an "×" when locked, checked when
+  /// selected, with the optional remove badge on top.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -104,14 +105,19 @@ class ColorSwatchTile extends StatelessWidget {
 }
 
 /// The small "×" a removable [ColorSwatchTile] shows at its top-right
-/// corner. Its drawn circle is 16px, but its tap area is a full 26px —
-/// easy to hit without stealing taps from the rest of the tile.
+/// corner, with a tap area larger than its drawn circle so it is easy
+/// to hit without stealing taps from the rest of the tile.
 class _RemoveBadge extends StatelessWidget {
+  /// Builds the badge for a tile showing [hex].
   const _RemoveBadge({required this.hex, required this.onRemove});
 
+  /// The color this badge removes, for its accessibility label.
   final String hex;
+
+  /// Called when the badge is tapped.
   final VoidCallback onRemove;
 
+  /// Builds the badge with its enlarged invisible tap area.
   @override
   Widget build(BuildContext context) {
     return Positioned(
@@ -145,21 +151,25 @@ class _RemoveBadge extends StatelessWidget {
   }
 }
 
-/// The rainbow-gradient "+" tile that opens a full colour picker, in the
+/// The rainbow-gradient "+" tile that opens a full color picker, in the
 /// same grid as [ColorSwatchTile].
 class CustomColorSwatchTile extends StatelessWidget {
+  /// Builds the tile.
   const CustomColorSwatchTile({
     super.key,
     required this.selected,
     required this.onTap,
   });
 
-  /// True once the currently-picked colour isn't one of the grid's other
-  /// (preset/default/recent) tiles — i.e. it came from this tile's own
-  /// dialog.
+  /// Whether the "+" tile is shown as the picked one. Add Course sets
+  /// it when the picked color came from the picker; Add Event always
+  /// passes false and adds an extra tile for the picked color instead.
   final bool selected;
+
+  /// Called when the tile is tapped.
   final VoidCallback onTap;
 
+  /// Builds the rainbow-gradient tile.
   @override
   Widget build(BuildContext context) {
     return Semantics(

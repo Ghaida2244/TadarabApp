@@ -25,7 +25,10 @@ import {
   MAX_PREVIOUS_TOPIC_LENGTH,
 } from '../src/generation.js';
 
+// Covers parseDifficulty: validates and normalizes the request's
+// "difficulty" field.
 describe('parseDifficulty', () => {
+  // Most requests send one level, not a list.
   test('normal: a single string level', () => {
     expect(parseDifficulty('easy')).toEqual(['easy']);
   });
@@ -47,6 +50,8 @@ describe('parseDifficulty', () => {
   });
 });
 
+// Covers validateCustomPrompt: enforces the 300-character customPrompt
+// limit server-side.
 describe('validateCustomPrompt', () => {
   test('normal: a short prompt passes', () => {
     expect(() => validateCustomPrompt('Focus on chapter 2.')).not.toThrow();
@@ -70,6 +75,7 @@ describe('validateCustomPrompt', () => {
   });
 });
 
+// Covers computeMaxTokens: always returns the flat per-model token cap.
 describe('computeMaxTokens', () => {
   test('normal: quiz always returns the flat model cap, regardless of count', () => {
     expect(computeMaxTokens('quiz', 10)).toBe(MODEL_MAX_OUTPUT_TOKENS);
@@ -88,6 +94,8 @@ describe('computeMaxTokens', () => {
   });
 });
 
+// Covers buildSourceText: wraps each material's text with a
+// "[Material: title]" header.
 describe('buildSourceText', () => {
   test('normal: one material gets a single [Material: title] header', () => {
     const text = buildSourceText([{ title: 'Lecture 1', sourceText: '[Slide 1]\nHello' }]);
@@ -103,6 +111,8 @@ describe('buildSourceText', () => {
   });
 });
 
+// Covers buildPrompt: builds the full prompt sent to Claude, section by
+// section, for both quiz and flashcard requests.
 describe('buildPrompt', () => {
   const baseArgs = {
     type: 'quiz',
@@ -258,6 +268,8 @@ describe('buildPrompt', () => {
   });
 });
 
+// Covers buildSystemPrompt: the tutor framing sent as Claude's system
+// prompt.
 describe('buildSystemPrompt', () => {
   test('normal: quiz gets the quiz-flavored tutor framing', () => {
     expect(buildSystemPrompt('quiz')).toContain('quiz them on what they\'ve learned');
@@ -276,6 +288,8 @@ describe('buildSystemPrompt', () => {
   });
 });
 
+// Covers buildToolSchema: the Tool Use schema that forces Claude's
+// structured output.
 describe('buildToolSchema', () => {
   test('normal: quiz schema requires exactly the quiz fields, no correctAnswer/options on flashcards', () => {
     const quizSchema = buildToolSchema('quiz');
@@ -313,6 +327,7 @@ describe('buildToolSchema', () => {
   });
 });
 
+// Covers shuffleArray: the Fisher-Yates shuffle used on quiz options.
 describe('shuffleArray', () => {
   test('normal: result is a permutation of the same elements', () => {
     const input = ['a', 'b', 'c', 'd'];
@@ -333,6 +348,8 @@ describe('shuffleArray', () => {
   });
 });
 
+// Covers shuffleQuizOptions: shuffles each quiz item's options after
+// Claude's reply comes back.
 describe('shuffleQuizOptions', () => {
   test("normal: correctAnswer text still matches one of the (reordered) options", () => {
     const items = [
@@ -360,6 +377,8 @@ describe('shuffleQuizOptions', () => {
   });
 });
 
+// Covers extractLocationTags: pulls every bracketed location tag out of
+// the built source text.
 describe('extractLocationTags', () => {
   test('normal: pulls every bracketed tag, de-duplicated', () => {
     const text = '[Material: Lecture 1]\n[Slide 2]\nSome text.\n\n[Slide 5]\nMore text.\n[Slide 2]\nrepeat.';
@@ -375,6 +394,8 @@ describe('extractLocationTags', () => {
   });
 });
 
+// Covers isLocationGrounded: checks a generated item's sourceLocation
+// against the real tags in the source text.
 describe('isLocationGrounded', () => {
   const tags = ['Material: Lecture 1', 'Slide 5'];
 
@@ -405,6 +426,8 @@ describe('isLocationGrounded', () => {
   });
 });
 
+// Covers normalizeItems: recovers the items array from Claude's tool-use
+// reply, even when it came back as a JSON string.
 describe('normalizeItems', () => {
   test('normal: an array passes through unchanged', () => {
     const items = [{ questionText: 'Q1' }];
@@ -428,6 +451,8 @@ describe('normalizeItems', () => {
   });
 });
 
+// Covers filterGroundedItems: splits generated items into grounded vs.
+// ungrounded, for the monitoring log only.
 describe('filterGroundedItems', () => {
   const sourceText = '[Material: Lecture 1]\n[Slide 5]\nPhotosynthesis is...';
 
@@ -455,6 +480,8 @@ describe('filterGroundedItems', () => {
   });
 });
 
+// Covers buildGroundingLogEntry: builds the compact ungrounded-items log
+// entry index.js writes.
 describe('buildGroundingLogEntry', () => {
   test('normal: reports the ungrounded count, the total count, and each sourceLocation', () => {
     const discarded = [
@@ -500,6 +527,8 @@ describe('buildGroundingLogEntry', () => {
   });
 });
 
+// Covers normalizeCoveredTopics: sanitizes the model's coveredTopics
+// output before it goes back in the response.
 describe('normalizeCoveredTopics', () => {
   test('normal: trims whitespace from each entry', () => {
     expect(normalizeCoveredTopics(['  BPM lifecycle  ', ' SLA '])).toEqual(['BPM lifecycle', 'SLA']);
@@ -530,6 +559,8 @@ describe('normalizeCoveredTopics', () => {
   });
 });
 
+// Covers normalizePreviousTopics: sanitizes the request's optional
+// previousTopics field.
 describe('normalizePreviousTopics', () => {
   test('normal: trims, dedupes case-insensitively, and drops non-string entries', () => {
     expect(normalizePreviousTopics([' Process modeling ', 'process modeling', 7])).toEqual(['Process modeling']);
@@ -551,6 +582,8 @@ describe('normalizePreviousTopics', () => {
   });
 });
 
+// Covers validatePreviousTopics: rejects a previousTopics field that is
+// present but not an array.
 describe('validatePreviousTopics', () => {
   test('normal: absent/null passes (previousTopics is optional)', () => {
     expect(() => validatePreviousTopics(undefined)).not.toThrow();

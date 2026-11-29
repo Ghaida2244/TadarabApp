@@ -7,22 +7,16 @@ import '../widgets/flashcard_card.dart';
 import '../widgets/header_circle_button.dart';
 import '../widgets/progress_pips.dart';
 
-/// Screen 4: read-only browsing of a session's "Needs Review" flashcards,
-/// in whatever order the caller hands them in (currently shuffled fresh on
-/// each open — see FlashcardPerformanceSummaryScreen._reviewNow). Zero
-/// writes anywhere — see CLAUDE.md.
-///
-/// Per the design handoff, this reuses the exact same pip-strip progress
-/// component as the Flip Deck (not a continuous bar) — the practice/review
-/// pass in `Tadarab Phase 2b - Flashcards.dc.html` renders through the same
-/// `onDeck` screen state, just with navigation buttons instead of verdict
-/// buttons.
+/// A read-only browse of a session's "Needs Review" flashcards, in
+/// whatever order the caller hands them in. Opened only from
+/// `FlashcardPerformanceSummaryScreen`'s "Review now" button, which
+/// shuffles the cards fresh on each open. Makes no writes.
 class FlashcardReviewPassScreen extends StatefulWidget {
+  /// Builds the screen with [flashcards] to browse.
   const FlashcardReviewPassScreen({super.key, required this.flashcards});
 
-  /// Already filtered to reviewStatus == needsReview. Order is the
-  /// caller's choice — not necessarily stored order (see the class doc
-  /// comment above).
+  /// The cards to browse, already filtered to needs-review. Order is
+  /// the caller's choice, not necessarily stored order.
   final List<Flashcard> flashcards;
 
   @override
@@ -30,12 +24,18 @@ class FlashcardReviewPassScreen extends StatefulWidget {
       _FlashcardReviewPassScreenState();
 }
 
+/// Holds [FlashcardReviewPassScreen]'s current card index and flip state.
 class _FlashcardReviewPassScreenState extends State<FlashcardReviewPassScreen> {
+  /// The currently shown card's position.
   int _index = 0;
+
+  /// Whether the current card's back face is showing.
   bool _flipped = false;
 
+  /// Whether the current card is the last one.
   bool get _isLast => _index == widget.flashcards.length - 1;
 
+  /// Moves back one card, un-flipping it.
   void _goPrevious() {
     if (_index == 0) return;
     setState(() {
@@ -44,6 +44,7 @@ class _FlashcardReviewPassScreenState extends State<FlashcardReviewPassScreen> {
     });
   }
 
+  /// Moves to the next card, or closes the screen on the last one.
   void _goNext() {
     if (_isLast) {
       Navigator.of(context).pop();
@@ -55,6 +56,7 @@ class _FlashcardReviewPassScreenState extends State<FlashcardReviewPassScreen> {
     });
   }
 
+  /// Builds the navy header, the flip card, and the Next/Previous buttons.
   @override
   Widget build(BuildContext context) {
     final total = widget.flashcards.length;

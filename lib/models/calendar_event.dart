@@ -6,6 +6,7 @@ import 'enums.dart';
 /// A calendar entry, optionally linked to a course, with an optional reminder.
 /// Stored at users/{uid}/events/{eventId}.
 class CalendarEvent {
+  /// Builds an event from its fields.
   CalendarEvent({
     required this.eventId,
     required this.eventName,
@@ -49,6 +50,7 @@ class CalendarEvent {
   /// Linked course's ID, if any (foreign key to Course; nullable).
   final String? courseId;
 
+  /// Builds an event from a Firestore document.
   factory CalendarEvent.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
@@ -62,9 +64,11 @@ class CalendarEvent {
       eventTime: data['eventTime'] as String,
       reminderEnabled: data['reminderEnabled'] as bool? ?? false,
       reminderBefore: (data['reminderBefore'] as num?)?.toInt(),
+      // Convert the stored reminder unit text to its enum value, if set.
       reminderUnit: reminderUnitValue == null
           ? null
           : ReminderUnitJson.fromJson(reminderUnitValue),
+      // Fall back to the default color when none is stored or it is empty.
       color: storedColor == null || storedColor.isEmpty
           ? kDefaultCourseColor
           : storedColor,
@@ -73,6 +77,7 @@ class CalendarEvent {
     );
   }
 
+  /// Returns this event's fields as a map ready to save to Firestore.
   Map<String, dynamic> toFirestore() {
     return {
       'eventName': eventName,

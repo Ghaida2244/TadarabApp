@@ -2,17 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Visual treatment of an [AppButton]. Matches the three button looks used
-/// across the auth screens: solid navy (primary actions), solid red (the
-/// Forgot Password screen's primary action), navy-outlined (secondary
-/// actions with their own shadow, e.g. "Create Account" on Welcome), and
-/// grey-outlined with no shadow (e.g. "Resend link").
+/// The four visual looks an [AppButton] can have: solid navy, solid
+/// red, navy-outlined with its own shadow, and grey-outlined with no
+/// shadow.
 enum AppButtonVariant { primary, accent, outlinedBrand, outlinedNeutral }
 
-/// A button with the design's hard-offset shadow that flattens on press
-/// (translateY + shrinking shadow), plus a built-in loading state so every
-/// screen shows the same "in flight" look instead of each reinventing one.
+/// The app's shared button: a hard-offset shadow that flattens on
+/// press, plus a built-in loading state so every screen shows the same
+/// "in flight" look instead of each reinventing one.
 class AppButton extends StatefulWidget {
+  /// Builds the button.
   const AppButton({
     super.key,
     required this.label,
@@ -30,28 +29,32 @@ class AppButton extends StatefulWidget {
     this.activeBorderColor,
     this.activeTextColor,
     this.activeShadowColor,
-
   });
 
+  /// The button's text.
   final String label;
 
-  /// Null (rather than a callback) disables the button — used for the
-  /// loading state and can also be used for "submit disabled until valid".
+  /// Called when tapped while enabled. Null disables the button, for
+  /// the loading state or a "submit disabled until valid" form.
   final VoidCallback? onPressed;
+
+  /// Which of the four looks to use.
   final AppButtonVariant variant;
+
+  /// Whether to show the spinner-and-label loading state.
   final bool loading;
 
-  /// Label shown while [loading] is true, e.g. "Signing in…". Defaults to [label].
+  /// The label shown while [loading] is true, e.g. "Signing in…".
+  /// Defaults to [label].
   final String? loadingLabel;
 
-  /// Overrides the variant's default height. Button height isn't fixed per
-  /// variant across the app — the same [AppButtonVariant.accent] is 56px on
-  /// auth screens but 52px (Resume, New quiz) or 58px (Create my first
-  /// course) on Home — so callers set the exact mockup value explicitly.
+  /// Overrides the variant's default height. Button height is not fixed
+  /// per variant across the app: the same accent variant is 56px on the
+  /// auth screens but 52px or 58px on Home, so callers set the exact
+  /// value they need.
   final double? height;
 
-  /// Overrides the default 16px corner radius (e.g. Home's "Create my
-  /// first course" is 18px).
+  /// Overrides the default corner radius.
   final double? borderRadius;
 
   /// Overrides the variant's default border color (outlined variants only).
@@ -60,49 +63,48 @@ class AppButton extends StatefulWidget {
   /// Overrides the variant's default shadow color.
   final Color? shadowColor;
 
-
-  /// When [onPressed] is null and the button isn't [loading] (a "disabled,
-  /// not in flight" state — e.g. Next before an answer is picked), swaps
-  /// the background to this color instead of the variant's normal one. Per
-  /// the Quiz design's button rule: a disabled action stays visible in its
-  /// own dimmed hue (pink for a red action), never hidden or greyed to the
-  /// generic loading look.
+  /// The background used instead of the variant's normal one while
+  /// disabled and not loading, e.g. a dimmed pink for a disabled red
+  /// action, so a disabled button stays visible rather than looking
+  /// like the generic loading state.
   final Color? disabledBackgroundColor;
 
-  /// Paired with [disabledBackgroundColor]: drops the button's shadow
-  /// entirely while disabled-not-loading, per the same design rule.
+  /// Drops the button's shadow entirely while disabled and not loading,
+  /// paired with [disabledBackgroundColor].
   final bool disabledRemovesShadow;
 
-  /// Overrides the variant's default label font size (e.g. the Retake
-  /// Stacks design's smaller side-by-side completed-session buttons).
+  /// Overrides the variant's default label font size.
   final double? fontSize;
 
-  /// When [onPressed] is non-null and the button isn't [loading] (the
-  /// normal enabled state), overrides an outlined variant's border color
-  /// instead of the variant's default — e.g. so a secondary action like
-  /// "Previous" can read as genuinely usable without a new variant.
+  /// Overrides an outlined variant's border color while enabled, so a
+  /// secondary action can read as genuinely usable without needing its
+  /// own variant.
   final Color? activeBorderColor;
 
-  /// Paired with [activeBorderColor]: overrides the label color while
-  /// enabled.
+  /// Overrides the label color while enabled, paired with
+  /// [activeBorderColor].
   final Color? activeTextColor;
 
-  /// Paired with [activeBorderColor]/[activeTextColor]: gives an outlined
-  /// button the same hard-offset bottom shadow a filled button has while
-  /// enabled — pass a soft tint (not the filled buttons' own shadow color)
-  /// so it still reads as the lighter, secondary action.
+  /// Gives an outlined button the same hard-offset shadow a filled
+  /// button has while enabled, paired with [activeBorderColor] and
+  /// [activeTextColor]. Pass a soft tint, not a filled button's own
+  /// shadow color, so it still reads as the lighter, secondary action.
   final Color? activeShadowColor;
-
 
   @override
   State<AppButton> createState() => _AppButtonState();
 }
 
+/// Holds [AppButton]'s pressed state and builds its content.
 class _AppButtonState extends State<AppButton> {
+  /// Whether the button is currently held down.
   bool _pressed = false;
 
+  /// Whether the button responds to taps.
   bool get _enabled => widget.onPressed != null && !widget.loading;
 
+  /// Resolves the button's height and colors from its variant and
+  /// overrides, then builds the pressable, animated button shape.
   @override
   Widget build(BuildContext context) {
     final bool outlined =
@@ -114,6 +116,7 @@ class _AppButtonState extends State<AppButton> {
             ? AppDimens.secondaryButtonHeight
             : AppDimens.buttonHeight);
 
+    // Start from the variant's base colors, then layer on any overrides.
     var colors = _colorsFor(widget.variant, loading: widget.loading);
     if (widget.borderColor != null) {
       colors = colors.copyWithBorder(widget.borderColor);
@@ -121,6 +124,7 @@ class _AppButtonState extends State<AppButton> {
     if (widget.shadowColor != null) {
       colors = colors.copyWithShadow(widget.shadowColor);
     }
+    // Apply the disabled-not-loading overrides.
     final bool disabledNotLoading = widget.onPressed == null && !widget.loading;
     if (disabledNotLoading && widget.disabledBackgroundColor != null) {
       colors = colors.copyWithBackground(widget.disabledBackgroundColor!);
@@ -129,6 +133,7 @@ class _AppButtonState extends State<AppButton> {
     if (disabledNotLoading && widget.disabledRemovesShadow) {
       colors = colors.copyWithShadow(null);
     }
+    // Apply the enabled-not-loading overrides.
     final bool enabledNotLoading = widget.onPressed != null && !widget.loading;
     if (enabledNotLoading && widget.activeBorderColor != null) {
       colors = colors.copyWithBorder(widget.activeBorderColor);
@@ -178,6 +183,8 @@ class _AppButtonState extends State<AppButton> {
     );
   }
 
+  /// Builds the spinner-and-label row while loading, or the plain
+  /// label otherwise.
   Widget _buildContent(_ButtonColors colors) {
     if (widget.loading) {
       return Row(
@@ -214,6 +221,8 @@ class _AppButtonState extends State<AppButton> {
     return Text(widget.label, style: style);
   }
 
+  /// Returns the base colors for [variant], or the shared loading
+  /// colors when [loading] is true.
   _ButtonColors _colorsFor(AppButtonVariant variant, {required bool loading}) {
     if (loading) {
       return _ButtonColors(
@@ -236,7 +245,7 @@ class _AppButtonState extends State<AppButton> {
           text: Colors.white,
         );
       case AppButtonVariant.outlinedBrand:
-        // #0B0F5B80 in the mockup — navy at ~50% alpha (hex 0x80/0xFF), not opaque.
+        // Navy at roughly 50% alpha, not opaque.
         return _ButtonColors(
           background: Colors.white,
           border: AppColors.navy,
@@ -253,7 +262,10 @@ class _AppButtonState extends State<AppButton> {
   }
 }
 
+/// One resolved set of colors for a button: its background, border,
+/// shadow, and text color.
 class _ButtonColors {
+  /// Builds the colors.
   _ButtonColors({
     required this.background,
     this.border,
@@ -261,13 +273,22 @@ class _ButtonColors {
     required this.text,
   });
 
+  /// The button's fill color.
   final Color background;
+
+  /// The button's border color, if outlined.
   final Color? border;
+
+  /// The button's shadow color, if it has one.
   final Color? shadow;
+
+  /// The label's color.
   final Color text;
 
+  /// Whether [shadow] is set.
   bool get hasShadow => shadow != null;
 
+  /// Returns a copy with [border] replaced.
   _ButtonColors copyWithBorder(Color? border) => _ButtonColors(
     background: background,
     border: border,
@@ -275,6 +296,8 @@ class _ButtonColors {
     text: text,
   );
 
+  /// Returns a copy with [shadow] replaced. Passing null removes the
+  /// shadow.
   _ButtonColors copyWithShadow(Color? shadow) => _ButtonColors(
     background: background,
     border: border,
@@ -282,6 +305,7 @@ class _ButtonColors {
     text: text,
   );
 
+  /// Returns a copy with [background] replaced.
   _ButtonColors copyWithBackground(Color background) => _ButtonColors(
     background: background,
     border: border,
@@ -289,6 +313,7 @@ class _ButtonColors {
     text: text,
   );
 
+  /// Returns a copy with [text] replaced.
   _ButtonColors copyWithText(Color text) => _ButtonColors(
     background: background,
     border: border,

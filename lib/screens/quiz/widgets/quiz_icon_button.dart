@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// The circular translucent-white icon button used on every Quiz navy
-/// header — back arrow (Sessions/Setup/Review Mistakes) or close/X (Exam's
-/// absence, Learning mode's exit). `rgba(255,255,255,0.2)` background per
-/// the design, white icon.
+/// The circular translucent-white icon button shown on Quiz navy
+/// headers: back arrow (Sessions, Setup, Review Mistakes) or close/X
+/// (Play's exit). White icon on a white-at-20%-alpha circle.
 class QuizIconButton extends StatelessWidget {
+  /// Builds the button showing [icon].
   const QuizIconButton({
     super.key,
     required this.icon,
@@ -13,11 +13,19 @@ class QuizIconButton extends StatelessWidget {
     this.semanticLabel,
   });
 
+  /// The icon to show.
   final IconData icon;
+
+  /// Called when the button is tapped.
   final VoidCallback onTap;
+
+  /// The button's diameter; the icon scales to half of it.
   final double size;
+
+  /// The button's accessibility label, or null for none.
   final String? semanticLabel;
 
+  /// Builds the translucent circular button.
   @override
   Widget build(BuildContext context) {
     return Semantics(

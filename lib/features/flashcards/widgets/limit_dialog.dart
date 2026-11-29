@@ -6,7 +6,7 @@ import '../../../widgets/confirm_dialog.dart';
 
 /// Shows the shared confirmation dialog when generation returned fewer
 /// cards than requested, before the first card is shown. Not dismissible
-/// by tapping outside — the student must pick one of the two options.
+/// by tapping outside; the student must pick one of the two options.
 Future<void> showFewerCardsDialog(
   BuildContext context, {
   required int actualCount,
@@ -27,7 +27,7 @@ Future<void> showFewerCardsDialog(
 
 /// Shows the shared confirmation dialog when generation returned more
 /// cards than requested, before the first card is shown. Not dismissible
-/// by tapping outside — the student must pick one of the two options.
+/// by tapping outside; the student must pick one of the two options.
 Future<void> showMoreCardsDialog(
   BuildContext context, {
   required int actualCount,
@@ -47,7 +47,7 @@ Future<void> showMoreCardsDialog(
 );
 
 /// Shared confirm/cancel plumbing for [showFewerCardsDialog] and
-/// [showMoreCardsDialog] — only the title and message differ between them.
+/// [showMoreCardsDialog]. Only the title and message differ between them.
 Future<void> _showCountMismatchDialog(
   BuildContext context, {
   required String title,
@@ -69,6 +69,7 @@ Future<void> _showCountMismatchDialog(
     confirmShadowColor: AppColors.navyShadow.withValues(alpha: 0.6),
     barrierDismissible: false,
   );
+  // Run the callback matching the student's choice.
   if (startWithActual) {
     onStartWithActual();
   } else {
