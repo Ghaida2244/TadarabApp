@@ -31,16 +31,13 @@ String studyReminderSavedMessage(TimeOfDay? time) => time == null
     : 'Study reminder set for ${formatEventTimeForDisplay(time)}';
 
 /// The Study Reminder screen: a daily notification at a time the student
-/// picks.
-///
-/// Defaults to off with no time set, matching the Attributes Dictionary's
-/// `reminderEnabled: false` / `reminderTime: null`.
-///
-/// Uses the themed Material time picker the Calendar uses
-/// (`calendar_pickers.dart`) rather than the design's custom hour/minute
-/// sheet — a team decision for consistency across the app, recorded in
-/// CLAUDE.md.
+/// picks. Defaults to off with no time set, matching `Student`'s own
+/// `reminderEnabled`/`reminderTime` defaults. Uses the themed Material
+/// time picker from `calendar_pickers.dart`, the same one the Calendar
+/// feature uses. Opened only from `profile_screen.dart`'s Study Reminder
+/// row.
 class StudyReminderScreen extends StatefulWidget {
+  /// Builds the screen, seeding its draft state from [enabled] and [time].
   const StudyReminderScreen({
     super.key,
     required this.uid,
@@ -51,12 +48,16 @@ class StudyReminderScreen extends StatefulWidget {
     this.now,
   });
 
+  /// The signed-in student's ID.
   final String uid;
 
   /// The stored state this screen opens on.
   final bool enabled;
+
+  /// The stored state this screen opens on.
   final TimeOfDay? time;
 
+  /// The service used to save the reminder's state.
   final ProfileService profileService;
 
   /// Overridable for tests; defaults to the real notification-backed one.
@@ -64,27 +65,35 @@ class StudyReminderScreen extends StatefulWidget {
 
   /// Overridable "now" for the time picker's fallback when no time is
   /// saved yet; defaults to [DateTime.now] so tests can inject a fixed
-  /// clock. Same pattern as the Calendar screen's own `widget.now`.
+  /// clock. Same pattern as `calendar_screen.dart`'s own `now`.
   final DateTime? now;
 
   @override
   State<StudyReminderScreen> createState() => _StudyReminderScreenState();
 }
 
+/// Holds [StudyReminderScreen]'s draft state and drives the save.
 class _StudyReminderScreenState extends State<StudyReminderScreen> {
+  /// The scheduler actually used, resolved once.
   late final ReminderScheduler _scheduler =
       widget.reminderScheduler ?? ReminderScheduler();
 
+  /// The current time, or the overridable [StudyReminderScreen.now] in tests.
   DateTime get _now => widget.now ?? DateTime.now();
 
+  /// Whether the toggle is currently on.
   late bool _draftEnabled = widget.enabled;
+
+  /// The currently chosen time, or null if none is set.
   late TimeOfDay? _draftTime = widget.time;
 
+  /// Whether a save request is in flight.
   bool _saving = false;
+
+  /// The error banner's text, or null to show no banner.
   String? _errorMessage;
 
-  /// Whether anything actually changed — Save stays dead otherwise, as the
-  /// design gates it.
+  /// Whether anything actually changed from the stored state.
   bool get _dirty {
     if (_draftEnabled != widget.enabled) return true;
     if (!_draftEnabled) return false;
@@ -94,8 +103,11 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
   /// Turning the reminder on requires a time; turning it off never does.
   bool get _valid => !_draftEnabled || _draftTime != null;
 
+  /// Whether Save is enabled: something changed, the draft is valid, and
+  /// no save is already in flight.
   bool get _canSave => _dirty && _valid && !_saving;
 
+  /// Opens the time picker and stores the picked time in the draft.
   Future<void> _pickTime() async {
     final picked = await pickEventTime(
       context: context,
@@ -106,6 +118,12 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
     setState(() => _draftTime = picked);
   }
 
+  /// Schedules or cancels the notification, then saves the result.
+  /// Scheduling happens before the write, so the stored flag records
+  /// what is actually true on the device rather than what was asked
+  /// for, the same order `add_event_screen.dart` schedules its own
+  /// reminders in. Shows a snackbar on success, or the error banner on
+  /// failure.
   Future<void> _save() async {
     if (!_canSave) return;
     setState(() {
@@ -113,9 +131,6 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
       _errorMessage = null;
     });
 
-    // Scheduled before the write, so the stored flag can record what is
-    // actually true on the device rather than what was asked for — the same
-    // rule the Calendar's event reminders follow.
     String? notice;
     var effectiveEnabled = _draftEnabled;
 
@@ -163,6 +178,8 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
     }
   }
 
+  /// Builds the header, the on/off toggle card, the time field when on,
+  /// and the pinned Save Changes button.
   @override
   Widget build(BuildContext context) {
     final hasTime = _draftTime != null;
@@ -173,6 +190,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
         backgroundColor: Colors.white,
         body: Column(
           children: [
+            // Disabled while saving, so the button ignores taps.
             ScreenHeader(
               title: 'Study Reminder',
               backgroundColor: AppColors.navy,
@@ -239,8 +257,9 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
                                 ],
                               ),
                             ),
-                            // Hand-built so it matches the design's 54x31
-                            // pill, which Material's Switch can't be sized to.
+                            // Hand-built to this exact 54x31 pill size,
+                            // which Material's Switch has no parameter
+                            // to set directly.
                             Container(
                               width: 54,
                               height: 31,

@@ -23,12 +23,14 @@ import 'widgets/rank_icon.dart';
 import 'widgets/rank_progress_card.dart';
 
 /// The Profile tab: the student's name and avatar, their points and rank,
-/// the Study Reminder setting, the About documents, and Log Out.
+/// the Study Reminder setting, the About documents, and Log Out. Opened
+/// only from `home_screen.dart`'s Profile tab.
 ///
-/// Rank is always derived from `totalPoints` via `rankForPoints`, never read
-/// from the stored `Student.currentRank` — see `lib/utils/rank.dart` for why
-/// that field is currently left unwritten.
+/// Rank is always derived from `totalPoints` via `rankForPoints`, never
+/// read from the stored `Student.currentRank` — see `lib/utils/rank.dart`
+/// for why a screen can rely on that derivation alone.
 class ProfileScreen extends StatefulWidget {
+  /// Builds the screen for the signed-in student.
   const ProfileScreen({
     super.key,
     required this.uid,
@@ -38,6 +40,7 @@ class ProfileScreen extends StatefulWidget {
     this.onSignOut,
   });
 
+  /// The signed-in student's ID.
   final String uid;
 
   /// Source of the live student document. Defaults to the real
@@ -50,23 +53,31 @@ class ProfileScreen extends StatefulWidget {
   /// Schedules the daily study reminder. Overridable for tests.
   final ReminderScheduler? reminderScheduler;
 
-  /// Signs the student out, after the confirmation dialog. Passed down from
-  /// the navigation shell, which owns the auth service.
+  /// Signs the student out, after the confirmation dialog. Passed down
+  /// through `home_screen.dart` from `main.dart`, which owns the auth
+  /// service.
   final VoidCallback? onSignOut;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
+/// Holds [ProfileScreen]'s retry state and opens every row's target screen.
 class _ProfileScreenState extends State<ProfileScreen> {
+  /// The service actually used to watch the student document, resolved
+  /// once.
   late final HomeDataService _dataService =
       widget.homeDataService ?? HomeDataService();
+
+  /// The service actually used to save profile fields, resolved once.
   late final ProfileService _profileService =
       widget.profileService ?? ProfileService();
 
   /// Bumped to resubscribe the student stream after a retry.
   int _retryToken = 0;
 
+  /// Opens Edit Profile for [student]. No reload on return: the student
+  /// stream already pushes the new name on its own once saved.
   Future<void> _openEdit(Student student) async {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -78,9 +89,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-    // No reload needed: the student stream pushes the new name on its own.
   }
 
+  /// Opens the Ranks screen for [student]'s current points.
   void _openRanks(Student student) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -89,6 +100,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Opens Study Reminder, seeded from [student]'s stored reminder state.
   void _openStudyReminder(Student student) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -105,11 +117,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// [student] is already in hand from the Profile screen's own
-  /// `StreamBuilder` — never an extra read just to open the guide. Null
-  /// only while the student hasn't loaded yet, in which case the Learning
-  /// Guide falls back to its own "no progress" default rather than
-  /// crashing on a missing value.
+  /// Opens the About document [kind] opens: `AboutDocumentScreen` for
+  /// `aboutUs`/`privacyPolicy`/`termsOfUse`, or `LearningGuideScreen` for
+  /// `learningGuide`. [student] is already in hand from this screen's own
+  /// `StreamBuilder`, never fetched again just to open a document; it is
+  /// null only while the student has not loaded yet, in which case the
+  /// Learning Guide falls back to its own points-optional default.
   void _openDocument(AboutDocumentKind kind, Student? student) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -131,12 +144,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Confirms logging out, then calls [ProfileScreen.onSignOut].
   Future<void> _confirmLogOut() async {
     final confirmed = await showLogOutDialog(context);
     if (!confirmed) return;
     widget.onSignOut?.call();
   }
 
+  /// Builds the avatar header, the Student Summary section (points/rank
+  /// cards and the rank progress card), the Settings section (Study
+  /// Reminder row), the About section (four rows), and Log Out; or the
+  /// loading/error state while the student document is not yet in hand.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -217,17 +235,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 /// The Total Points and Rank cards side by side.
 class _SummaryRow extends StatelessWidget {
+  /// Builds the pair for the student's current [points].
   const _SummaryRow({required this.points});
 
+  /// The student's total points.
   final int points;
 
+  /// Builds the Total Points card and the Rank card.
   @override
   Widget build(BuildContext context) {
     final rank = rankForPoints(points);
 
-    // IntrinsicHeight so the two cards match height like the design's flex
-    // row does. `stretch` alone would demand an infinite height here, since
-    // the row sits inside a vertically scrolling parent.
+    // IntrinsicHeight so the two cards match height: `stretch` alone
+    // would demand an infinite height here, since the row sits inside a
+    // vertically scrolling parent.
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -274,8 +295,7 @@ class _SummaryRow extends StatelessWidget {
                     height: 40,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      // The design tints the chip with the rank's own
-                      // colour at 12% (`hue + '1F'`).
+                      // Tints the chip with the rank's own color at 12%.
                       color: rank.color.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
@@ -306,11 +326,16 @@ class _SummaryRow extends StatelessWidget {
 
 /// The Study Reminder row, with its live on/off summary.
 class _SettingsRow extends StatelessWidget {
+  /// Builds the row for [student]'s stored reminder state.
   const _SettingsRow({required this.student, required this.onTap});
 
+  /// The student whose reminder state this row summarizes.
   final Student student;
+
+  /// Called when the row is tapped.
   final VoidCallback onTap;
 
+  /// Builds the icon, title, and live on/off summary.
   @override
   Widget build(BuildContext context) {
     final time = student.reminderTime;
@@ -356,12 +381,17 @@ class _SettingsRow extends StatelessWidget {
   }
 }
 
-/// The four About rows, in the design's order.
+/// The four About rows: About Us, Learning Guide, Privacy Policy, and
+/// Terms of Use, in display order. Tapping a row calls [onOpen] with
+/// that row's `AboutDocumentKind`.
 class _AboutRows extends StatelessWidget {
+  /// Builds the four rows.
   const _AboutRows({required this.onOpen});
 
+  /// Called with the tapped row's kind.
   final ValueChanged<AboutDocumentKind> onOpen;
 
+  /// Each row's kind, label, and icon, in display order.
   static const _rows = [
     (AboutDocumentKind.aboutUs, 'About Us', Icons.info_outline),
     (
@@ -373,6 +403,7 @@ class _AboutRows extends StatelessWidget {
     (AboutDocumentKind.termsOfUse, 'Terms of Use', Icons.description_outlined),
   ];
 
+  /// Builds one row per entry in [_rows].
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -408,10 +439,13 @@ class _AboutRows extends StatelessWidget {
 
 /// The 34px tinted square an About or Settings row leads with.
 class _RowIcon extends StatelessWidget {
+  /// Builds the square showing [icon].
   const _RowIcon({required this.icon});
 
+  /// The icon to show.
   final IconData icon;
 
+  /// Builds the tinted square.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -429,10 +463,13 @@ class _RowIcon extends StatelessWidget {
 
 /// The tinted red Log Out button at the foot of the screen.
 class _LogOutButton extends StatelessWidget {
+  /// Builds the button.
   const _LogOutButton({required this.onTap});
 
+  /// Called when the button is tapped.
   final VoidCallback onTap;
 
+  /// Builds the icon and label.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -462,10 +499,13 @@ class _LogOutButton extends StatelessWidget {
 
 /// Shown when the student document can't be read.
 class _ProfileError extends StatelessWidget {
+  /// Builds the error state, calling [onRetry] on Retry.
   const _ProfileError({required this.onRetry});
 
+  /// Called when Retry is tapped.
   final VoidCallback onRetry;
 
+  /// Builds the error banner and the Retry link.
   @override
   Widget build(BuildContext context) {
     return Center(

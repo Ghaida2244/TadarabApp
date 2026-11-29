@@ -9,19 +9,24 @@ import 'content/learning_guide_content.dart';
 import 'profile_styles.dart';
 
 /// The Learning Guide: how points are earned, how ranks follow from them,
-/// and what each practice mode does.
+/// and what each practice mode does. Renders the guide content as icon
+/// cards and a rank ladder, unlike `AboutDocumentScreen`'s plain heading
+/// and paragraph stack.
 ///
-/// This is the design's **"lively"** variant — its own prop default and its
-/// code fallback both specify it, over the plainer "classic" block layout
-/// the other three About documents use.
-///
-/// [points] drives the rank ladder's highlight. It is optional because the
-/// guide is readable without it; when absent the ladder shows no progress.
+/// [points] drives the rank ladder's highlight. It is optional because
+/// the guide is readable without it; when absent, `rankForPoints` treats
+/// it as zero, so the ladder renders with only its first rung filled.
+/// Opened only from `profile_screen.dart`'s "Learning Guide" row.
 class LearningGuideScreen extends StatelessWidget {
+  /// Builds the screen, highlighting the rank [points] earns.
   const LearningGuideScreen({super.key, this.points});
 
+  /// The student's total points, or null to render the ladder unfilled
+  /// past its first rung.
   final int? points;
 
+  /// Builds the header, the points tiles, the rank ladder, and the
+  /// explainer cards.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -46,8 +51,10 @@ class LearningGuideScreen extends StatelessWidget {
                   children: [
                     Text(kGuideEarnHeading, style: ProfileText.guideEyebrow),
                     const SizedBox(height: 10),
-                    // Same reason as the Profile summary pair: `stretch`
-                    // needs a bounded height, and this row scrolls.
+                    // IntrinsicHeight so the two tiles match height:
+                    // `stretch` alone needs a bounded height, and this row
+                    // sits inside a vertically scrolling parent, same as
+                    // `profile_screen.dart`'s summary pair.
                     IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,10 +87,13 @@ class LearningGuideScreen extends StatelessWidget {
 
 /// One "+4 pts / Quiz / per correct answer" tile.
 class _PointsTile extends StatelessWidget {
+  /// Builds the tile for [tile].
   const _PointsTile({required this.tile});
 
+  /// The tile's data: label, points, unit, and colors.
   final GuidePointsTile tile;
 
+  /// Builds the icon, the points value, the label, and the unit.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -133,10 +143,14 @@ class _PointsTile extends StatelessWidget {
 
 /// The "Rank Progress" card and its ten-rung ladder.
 class _RankLadderCard extends StatelessWidget {
+  /// Builds the card, highlighting the rank [points] earns.
   const _RankLadderCard({required this.points});
 
+  /// The student's total points, or null to treat it as zero.
   final int? points;
 
+  /// Builds the heading and the ten-rung ladder, coloring the rungs up
+  /// to and including the current rank.
   @override
   Widget build(BuildContext context) {
     final current = rankForPoints(points);
@@ -183,7 +197,7 @@ class _RankLadderCard extends StatelessWidget {
           ),
           const SizedBox(height: 13),
           // Ten rungs of increasing height; those up to and including the
-          // current rank are coloured, the rest are empty.
+          // current rank are colored, the rest are empty.
           SizedBox(
             height: 40,
             child: Row(
@@ -215,10 +229,14 @@ class _RankLadderCard extends StatelessWidget {
 
 /// One explainer card (Retake, Practice Now, …).
 class _GuideItemCard extends StatelessWidget {
+  /// Builds the card for [item].
   const _GuideItemCard({required this.item});
 
+  /// The card's data: heading, body, colors, and optional scope chip.
   final GuideItem item;
 
+  /// Builds the icon, the heading with its optional scope chip, and the
+  /// body text.
   @override
   Widget build(BuildContext context) {
     return Container(
