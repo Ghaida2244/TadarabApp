@@ -179,7 +179,7 @@ class ProfileText {
     height: 1.65,
   );
 
-  /// The coloured lead-in on a Learning Guide line — 13px.
+  /// The colored lead-in on a Learning Guide line — 13px.
   static TextStyle docLead(Color color) =>
       _nunito(13, FontWeight.w900, color: color);
 

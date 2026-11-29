@@ -7,7 +7,7 @@ import '../models/enums.dart';
 import 'generation_topics.dart';
 
 /// Holds one study material's title and tagged text, ready to send to the
-/// generation Worker.
+/// generation service.
 class GenerationMaterial {
   GenerationMaterial({required this.title, required this.sourceText});
 
@@ -21,7 +21,7 @@ class GenerationMaterial {
   Map<String, dynamic> toJson() => {'title': title, 'sourceText': sourceText};
 }
 
-/// Holds one quiz question returned by the generation Worker.
+/// Holds one quiz question returned by the generation service.
 class GeneratedQuizItem {
   GeneratedQuizItem({
     required this.questionText,
@@ -50,7 +50,7 @@ class GeneratedQuizItem {
   /// The question's difficulty level.
   final DifficultyLevel difficulty;
 
-  /// Builds one quiz question from the Worker's JSON reply.
+  /// Builds one quiz question from the generation service's JSON reply.
   factory GeneratedQuizItem.fromJson(Map<String, dynamic> json) {
     return GeneratedQuizItem(
       questionText: json['questionText'] as String,
@@ -64,21 +64,23 @@ class GeneratedQuizItem {
 }
 
 /// Holds the questions generated for one request, plus an optional note
-/// from the Worker.
+/// from the generation service.
 class GenerationResult {
   GenerationResult({required this.items, this.note, this.coveredTopics = const []});
 
   /// The questions actually generated.
   final List<GeneratedQuizItem> items;
 
-  /// An optional message from the Worker, shown to the student directly.
+  /// An optional message from the generation service, shown to the student
+  /// directly.
   final String? note;
 
-  /// Topics the Worker reports this batch actually covered.
+  /// Topics the generation service reports this batch actually covered.
   final List<String> coveredTopics;
 }
 
-/// Signals that a generation request failed (network, not signed in, Worker error, or timeout).
+/// Signals that a generation request failed (network, not signed in,
+/// generation service error, or timeout).
 /// Its message is for debugging only and is never shown to the student.
 class GenerationFailure implements Exception {
   GenerationFailure(this.message, {this.isUnreachable = false});
@@ -86,14 +88,15 @@ class GenerationFailure implements Exception {
   /// Debug detail about the failure; never shown to the student.
   final String message;
 
-  /// True only when the Worker could not be reached at all (network or timeout).
+  /// True only when the generation service could not be reached at all
+  /// (network or timeout).
   final bool isUnreachable;
 
   @override
   String toString() => message;
 }
 
-/// Sends a quiz-generation request to the generation Worker and returns
+/// Sends a quiz-generation request to the generation service and returns
 /// the generated questions.
 class QuizGenerationService {
   /// Creates the service. The HTTP client, the token source, and the web
@@ -108,13 +111,13 @@ class QuizGenerationService {
            endpoint ??
            Uri.parse('https://tadarab-ai-worker.tadarab.workers.dev/generate');
 
-  /// Sends the HTTP request to the generation Worker.
+  /// Sends the HTTP request to the generation service.
   final http.Client _httpClient;
 
   /// Gets the signed-in student's Firebase ID token.
   final Future<String?> Function() _idTokenProvider;
 
-  /// The generation Worker's web address.
+  /// The generation service's web address.
   final Uri _endpoint;
 
   /// Returns the real signed-in student's Firebase ID token, or null when

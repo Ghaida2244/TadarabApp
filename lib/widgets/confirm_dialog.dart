@@ -39,10 +39,10 @@ class ConfirmDialog extends StatelessWidget {
   /// The icon badge's glyph.
   final IconData icon;
 
-  /// The icon badge's glyph colour.
+  /// The icon badge's glyph color.
   final Color iconColor;
 
-  /// The icon badge's rounded-square background colour.
+  /// The icon badge's rounded-square background color.
   final Color iconBackgroundColor;
 
   /// The primary (confirm) button's [AppButton] variant.

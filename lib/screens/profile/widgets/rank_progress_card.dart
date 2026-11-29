@@ -5,7 +5,7 @@ import '../../../utils/rank.dart';
 import '../profile_styles.dart';
 import 'profile_header.dart';
 
-/// The card under the summary pair: the current rank's name and colour, a
+/// The card under the summary pair: the current rank's name and color, a
 /// progress bar through that rank, how many points remain to the next one,
 /// and a link to the Ranks screen.
 ///

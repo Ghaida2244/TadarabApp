@@ -58,7 +58,7 @@ class FlashcardSessionService {
     // Defaults to the real Firebase Auth token when not given.
     Future<String?> Function()? idTokenProvider,
     // A test-supplied generation service address. Defaults to the real
-    // Worker endpoint when not given.
+    // generation service endpoint when not given.
     Uri? endpoint,
     // A test-supplied streak service. Defaults to a real StreakService
     // when not given.

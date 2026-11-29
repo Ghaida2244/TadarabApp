@@ -5,7 +5,7 @@ import 'enums.dart';
 /// Shared fields for a study session (quiz or flashcard). Not a Firestore
 /// collection of its own — QuizSession and FlashcardSession each store these
 /// fields directly on their own documents (users/{uid}/quizSessions/... and
-/// users/{uid}/flashcardSessions/...), per the Firestore schema in CLAUDE.md.
+/// users/{uid}/flashcardSessions/...).
 ///
 /// SessionMaterial (session-to-material) is likewise not a separate
 /// collection: [materialIds] holds that relationship as a plain list.

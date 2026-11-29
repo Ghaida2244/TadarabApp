@@ -692,8 +692,8 @@ String _greetingFor(DateTime now) {
 /// near-white background (WCAG contrast under ~4.5:1 against white) — in
 /// which case a darkened version is returned instead.
 /// [Color.computeLuminance] already implements the WCAG relative-luminance
-/// formula, so this needs no hand-rolled colour math. Catches the lighter
-/// rank colours (e.g. tier 1's grey `0xFF9AA0C4` and tier 7's amber
+/// formula, so this needs no hand-rolled color math. Catches the lighter
+/// rank colors (e.g. tier 1's grey `0xFF9AA0C4` and tier 7's amber
 /// `0xFFF5A524`) without touching the darker ones, which already read fine
 /// as-is.
 Color _readableOnLight(Color color) {

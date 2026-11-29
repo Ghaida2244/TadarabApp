@@ -63,7 +63,7 @@ class AuthService {
 
   /// Returns the current user's Firebase ID token, needed as the
   /// `Authorization: Bearer <token>` header on every call to the
-  /// Cloudflare Worker's /generate endpoint.
+  /// generation service's /generate endpoint.
   Future<String?> getIdToken() {
     final user = _auth.currentUser;
     // No signed-in user means no token to return.

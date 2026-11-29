@@ -34,7 +34,7 @@ class Rank {
   /// top rank.
   final int? maxPoints;
 
-  /// The rank's identifying colour, from the design's `TIERS` table.
+  /// The rank's identifying color.
   final Color color;
 
   /// 1-based position in the ladder, so the UI can print "3 / 10".

@@ -47,7 +47,7 @@ const _kMaxSavedEventColors = 5;
 /// The most event documents ever read in one search for recent colors.
 /// Filtering out events linked to a course happens after the fetch, not in
 /// the query, to avoid needing a new composite index. A student with more
-/// than this many events may miss a few of her most recent colors.
+/// than this many events may miss a few of the student's most recent colors.
 const _kStandaloneColorFetchCap = 200;
 
 /// Reads and writes a student's calendar events and saved event colors in
@@ -206,10 +206,9 @@ class CalendarService {
     return docs.length;
   }
 
-  /// Returns the student's recent colors from her own events that aren't
-  /// linked to a course, most recently used first, up to [limit]. Used to
-  /// seed Add Event's saved colors and by Add course to see which colors
-  /// are taken.
+  /// Returns the student's recent colors from events that aren't linked to
+  /// a course, most recently used first, up to [limit]. Used to seed Add
+  /// Event's saved colors and by Add course to see which colors are taken.
   ///
   /// Events are ordered by their own date because an event has no creation
   /// time. Reads at most [fetchCap] documents; pass null to read them all.
@@ -254,8 +253,8 @@ class CalendarService {
   }
 
   /// Loads the student's saved quick-colors for Add Event's color row,
-  /// seeding them from her recent standalone events the first time this is
-  /// called for her account.
+  /// seeding them from the student's recent standalone events the first
+  /// time this is called for the student's account.
   Future<List<String>> loadSavedEventColors(String uid) async {
     Map<String, dynamic>? data;
     try {

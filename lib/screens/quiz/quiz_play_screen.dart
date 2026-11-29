@@ -459,8 +459,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Overrides only size and weight here, since
-                          // quizQuestion's own style is frozen.
+                          // Overrides only size and weight; the rest comes
+                          // from `AppTypography.quizQuestion`.
                           Text(
                             current.questionText,
                             style: AppTypography.quizQuestion.copyWith(

@@ -245,7 +245,7 @@ class _AppButtonState extends State<AppButton> {
           text: Colors.white,
         );
       case AppButtonVariant.outlinedBrand:
-        // Navy at roughly 50% alpha, not opaque, matching the mockup.
+        // Navy at roughly 50% alpha, not opaque.
         return _ButtonColors(
           background: Colors.white,
           border: AppColors.navy,
