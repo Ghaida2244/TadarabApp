@@ -134,7 +134,7 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
   /// The default preselection: [kDefaultCourseColor] (green) if free,
   /// else amber, else the first free preset in [kCoursePresetColors]'
   /// own order — the same priority `defaultEventColor` uses for Add
-  /// Event. Null if every preset is taken; the student must then use
+  /// Course. Null if every preset is taken; the student must then use
   /// "+".
   String? get _defaultPreselection {
     final taken = {
