@@ -36,8 +36,9 @@ void main() {
     VoidCallback? onSignOut,
   }) async {
     // Tall enough that the whole scrolling body is on screen: tap()
-    // doesn't scroll, and ensureVisible is unreliable for this
-    // Column > Expanded > SingleChildScrollView shape (see CLAUDE.md).
+    // doesn't scroll, and ensureVisible is unreliable here because the
+    // scroll view is nested inside an Expanded inside a Column, rather
+    // than being the screen's own top-level scrollable.
     tester.view.physicalSize = const Size(412, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);

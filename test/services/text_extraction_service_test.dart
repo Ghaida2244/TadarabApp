@@ -137,6 +137,7 @@ void main() {
       },
     );
 
+    // docs/Lecture1.pptx is not stored in the repository.
     test('a real lecture deck extracts with the exact tag format and real '
         'known content', () {
       final file = File('docs/Lecture1.pptx');
@@ -145,7 +146,10 @@ void main() {
       expect(text, matches(RegExp(r'^\[Slide 1: .+\]', multiLine: true)));
       expect(text, contains('[Slide 2: Chapter Outline]'));
       expect(text, isNot(contains('[Material:')));
-    });
+    },
+        skip: File('docs/Lecture1.pptx').existsSync()
+            ? false
+            : 'docs/Lecture1.pptx is not stored in the repository');
   });
 
   group('DOCX extraction', () {
@@ -225,6 +229,8 @@ void main() {
       expect(text, contains('[Paragraph 2]\nSecond.'));
     });
 
+    // docs/SRS_GP1_Ghaida'sCopy_updated (1).docx is not stored in the
+    // repository.
     test('a real SRS document with real Heading1/2/3 styles extracts '
         'cleanly, excluding TOC/Caption/Bibliography noise', () {
       final file = File("docs/SRS_GP1_Ghaida'sCopy_updated (1).docx");
@@ -232,7 +238,11 @@ void main() {
 
       expect(text, contains('[Heading 1: Student Declaration]'));
       expect(text, isNot(contains('[Heading 1: ]')));
-    });
+    },
+        skip: File("docs/SRS_GP1_Ghaida'sCopy_updated (1).docx").existsSync()
+            ? false
+            : "docs/SRS_GP1_Ghaida'sCopy_updated (1).docx is not stored in "
+                'the repository');
   });
 
   group('TXT extraction', () {

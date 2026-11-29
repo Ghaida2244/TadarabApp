@@ -56,3 +56,11 @@ docs/mockups/*.zip
 
 # Local dev-only preview entry point, not for the team repo
 lib/features/flashcards/dev_preview.dart
+
+# Kept on each machine, not stored in the repo
+docs/
+CLAUDE.md
+courses_material_upload_spec.md
+quiz_flashcard_generation_spec.md
+CURRENT_STATE.md
+PROJECT_STRUCTURE.md
