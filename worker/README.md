@@ -34,10 +34,7 @@ questions or flashcards.
   multi-material requests, across materials too), the
   options-vs-back-text shape per `type`, the explanation rule (quiz only),
   distinctness, how the retake rule and an optional student `customPrompt`
-  get folded in, and the source-tag/`sourceLocation` rules — all per
-  `quiz_flashcard_generation_spec.md` at the project root, which stays the
-  readable paraphrase of this file's actual, current prompt text (this
-  README only summarizes it further).
+  get folded in, and the source-tag/`sourceLocation` rules.
 - **Structured output, not parsed text.** Claude is called with **Tool
   Use** and a strict per-type JSON schema (quiz items require exactly 4
   `options` + `correctAnswer` + `explanation` + `sourceLocation` +
@@ -72,9 +69,11 @@ questions or flashcards.
   "coveredTopics": [...] }`. `note` is only ever a non-null string when
   Claude generated fewer items than requested (or none) and explains why —
   the app should show that directly to the student rather than a generic
-  error, per the "never pad with low-quality items" rule in CLAUDE.md.
-  `coveredTopics` is Claude's own short list of the concepts/terms the
-  generated items cover (sanitized/capped via `normalizeCoveredTopics`) —
+  error. The prompt tells Claude to never invent extra items just to reach
+  the requested count: a short result comes with its reason in `note`
+  instead. `coveredTopics` is Claude's own short list of the
+  concepts/terms the generated items cover (sanitized/capped via
+  `normalizeCoveredTopics`) —
   the app stores it on the session and later feeds it back as that
   session's own retake's `previousTopics`.
 - **Grounding check (monitoring only).** Before responding, the Worker
@@ -83,9 +82,9 @@ questions or flashcards.
   (`extractLocationTags`/`filterGroundedItems`). An ungrounded item is
   **never dropped or regenerated** — it's logged (`console.log`, a count
   plus each ungrounded item's truncated `sourceLocation`, no question/
-  answer/source text) so the prompt can keep being tuned, per CLAUDE.md's
-  grounding rule: a slightly imprecise `sourceLocation` shown to the
-  student is acceptable, losing a valid item is not.
+  answer/source text) so the prompt can keep being tuned. A slightly
+  imprecise `sourceLocation` shown to the student is acceptable; losing a
+  valid item is not.
 - **Status: deployed and live** at
   `https://tadarab-ai-worker.tadarab.workers.dev`. Verified against the real
   deployment with a throwaway Firebase test account: no `Authorization`
@@ -191,8 +190,7 @@ Response on success:
 A flashcard item has `frontText`/`backText` instead of `options`/
 `correctAnswer`/`explanation`. `sourceLocation` is always `<material title>
 | <tag text>`; an item that draws on more than one location joins them with
-`"; "` (see `quiz_flashcard_generation_spec.md`'s SOURCE TAGS rule for the
-exact format and an example).
+`"; "`.
 
 ## Tests
 
