@@ -4,13 +4,11 @@ import '../../../models/course.dart';
 import '../../../services/home_data_service.dart';
 import '../../../theme/app_theme.dart';
 
-/// The "Choose a course" bottom sheet opened from New quiz / Flashcards.
-/// Reads the student's real courses straight from Firestore via
-/// [HomeDataService.fetchCourses] — no hardcoded list — so the moment the
-/// Courses feature exists and courses get added, this sheet shows them
-/// automatically with no changes here. Until then, [fetchCourses] always
-/// returns an empty list, which is treated as a normal, expected state
-/// (not an error) with an explanatory message.
+/// Shows the "Choose a course" bottom sheet, opened from `home_screen.dart`
+/// when "New Quiz" or "New Flashcards" is tapped. Reads the student's
+/// courses straight from Firestore via [HomeDataService.fetchCourses]. An
+/// empty course list is treated as a normal state, not an error, and shown
+/// with its own explanatory message.
 Future<void> showCoursePickerSheet({
   required BuildContext context,
   required HomeDataService dataService,
@@ -31,7 +29,11 @@ Future<void> showCoursePickerSheet({
   );
 }
 
+/// The sheet's body: a heading, a loading state, an empty-courses message,
+/// or the list of course rows.
 class _CoursePickerSheet extends StatefulWidget {
+  /// Builds the sheet for [kind] (quiz or flashcards), fetching [uid]'s
+  /// courses through [dataService].
   const _CoursePickerSheet({
     required this.dataService,
     required this.uid,
@@ -39,9 +41,18 @@ class _CoursePickerSheet extends StatefulWidget {
     required this.onCourseSelected,
   });
 
+  /// Source of the student's course list.
   final HomeDataService dataService;
+
+  /// The signed-in student's ID.
   final String uid;
+
+  /// Whether this picker is for starting a quiz or a flashcard set, which
+  /// only changes the heading subtitle.
   final SessionKind kind;
+
+  /// Called with the tapped course, after the sheet has already closed
+  /// itself.
   final ValueChanged<Course> onCourseSelected;
 
   @override
@@ -49,10 +60,13 @@ class _CoursePickerSheet extends StatefulWidget {
 }
 
 class _CoursePickerSheetState extends State<_CoursePickerSheet> {
+  /// Fetched once, when the sheet first opens.
   late final Future<List<Course>> _courses = widget.dataService.fetchCourses(
     widget.uid,
   );
 
+  /// Builds the heading and, once [_courses] resolves, either the
+  /// empty-state message or the list of course rows.
   @override
   Widget build(BuildContext context) {
     final kindLabel = widget.kind == SessionKind.quiz ? 'Quiz' : 'Flashcards';
@@ -139,14 +153,22 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
   }
 }
 
+/// One course's row: its color initial, name, and a chevron.
 class _CourseRow extends StatelessWidget {
+  /// Builds the row for [course].
   const _CourseRow({required this.course, required this.onTap});
 
+  /// The course this row represents.
   final Course course;
+
+  /// Called when the row is tapped.
   final VoidCallback onTap;
 
+  /// Builds the initial badge, the course name, and the chevron.
   @override
   Widget build(BuildContext context) {
+    // The badge letter: the course name's first character, or "?" if the
+    // name is blank.
     final initials = course.courseName.trim().isEmpty
         ? '?'
         : course.courseName.trim().substring(0, 1).toUpperCase();

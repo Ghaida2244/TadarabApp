@@ -4,15 +4,13 @@ import '../../../services/home_data_service.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/app_button.dart';
 
-/// The card below Today's Progress: resumes an incomplete session if one
-/// exists, otherwise offers to start a new quiz or flashcard set.
-///
-/// [inProgress] is always null in the running app today — nothing creates a
-/// session until Phase C's Quiz/Flashcard generation exists — but the
-/// resume path is fully built (not skipped) so that feature can wire
-/// straight into it, and it's covered by widget tests with injected fake
-/// data even though it's currently unreachable for real.
+/// The card below Today's Progress: resumes an incomplete session when
+/// [inProgress] is set, otherwise offers to start a new quiz or flashcard
+/// set. [inProgress] comes from `HomeDataService.fetchInProgressSession`,
+/// which reads the newest unfinished session across the student's quiz and
+/// flashcard sessions.
 class ContinueOrStartCard extends StatelessWidget {
+  /// Builds the card for [inProgress] (null when nothing is unfinished).
   const ContinueOrStartCard({
     super.key,
     required this.inProgress,
@@ -21,11 +19,21 @@ class ContinueOrStartCard extends StatelessWidget {
     required this.onNewFlashcards,
   });
 
+  /// The session to offer resuming, or null to show the "start a new
+  /// session" layout instead.
   final InProgressSession? inProgress;
+
+  /// Called when the resume button is tapped.
   final VoidCallback onResume;
+
+  /// Called when "New Quiz" is tapped.
   final VoidCallback onNewQuiz;
+
+  /// Called when "New Flashcards" is tapped.
   final VoidCallback onNewFlashcards;
 
+  /// Builds the resume layout when [inProgress] is set, otherwise the
+  /// "start a new session" layout.
   @override
   Widget build(BuildContext context) {
     final session = inProgress;

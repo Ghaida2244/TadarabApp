@@ -7,6 +7,7 @@ import '../../../utils/event_time.dart'
     show formatLongDate, formatStoredTimeForDisplay;
 import '../../../widgets/session_stack_card.dart';
 
+/// Jan–Dec month abbreviations for [_UpcomingEventCard]'s date badge.
 const _monthAbbreviations = [
   'JAN',
   'FEB',
@@ -27,6 +28,7 @@ const _monthAbbreviations = [
 /// for a day with a single event, or an inline-expandable [SessionStackCard]
 /// stack for a day with two or more (see [_UpcomingDayEntry]).
 class UpcomingSection extends StatelessWidget {
+  /// Builds the section for [events], already fetched by the caller.
   const UpcomingSection({
     super.key,
     required this.events,
@@ -34,10 +36,18 @@ class UpcomingSection extends StatelessWidget {
     required this.onSeeAll,
   });
 
+  /// Not-yet-started events within [kUpcomingWindowDays], sorted soonest
+  /// first.
   final List<UpcomingEventView> events;
+
+  /// Used to tell whether a day's events are today's.
   final DateTime now;
+
+  /// Called when "See all" is tapped.
   final VoidCallback onSeeAll;
 
+  /// Builds the heading, then one [_UpcomingDayEntry] per day in [events],
+  /// or an empty-state message when there are none.
   @override
   Widget build(BuildContext context) {
     final days = groupUpcomingByDay(events);
@@ -101,14 +111,18 @@ class UpcomingSection extends StatelessWidget {
 /// live-removal timer in `_HomeTabState` re-prunes and rebuilds this list
 /// often (every time an event's start passes), and keying by day is what
 /// lets Flutter preserve *this* day's expand/collapse state across that
-/// rebuild instead of resetting it, while still correctly starting fresh
-/// state for a day that wasn't there before (never happens here — days
-/// only ever lose events, never gain them, while Home stays open) and
-/// discarding state for a day that's fully gone.
+/// rebuild instead of resetting it, while still starting fresh state for a
+/// day that is new (for example after the Calendar adds an event — see
+/// `_homeRefreshToken` in `home_screen.dart`) and discarding state for a
+/// day that is gone.
 class _UpcomingDayEntry extends StatefulWidget {
+  /// Builds the entry for [group], keyed by the caller on its day.
   const _UpcomingDayEntry({super.key, required this.group, required this.now});
 
+  /// This day's not-yet-started events, soonest first.
   final UpcomingDayGroup group;
+
+  /// Used to tell whether [group]'s day is today.
   final DateTime now;
 
   @override
@@ -116,8 +130,10 @@ class _UpcomingDayEntry extends StatefulWidget {
 }
 
 class _UpcomingDayEntryState extends State<_UpcomingDayEntry> {
+  /// Whether this day's extra events are shown below the front card.
   bool _expanded = false;
 
+  /// Flips [_expanded].
   void _toggle() => setState(() => _expanded = !_expanded);
 
   /// "Today, 3 events, tap to expand" (or "tap to collapse" once expanded)
@@ -131,6 +147,8 @@ class _UpcomingDayEntryState extends State<_UpcomingDayEntry> {
     return '$dayLabel, $countLabel, $action';
   }
 
+  /// Builds a plain card for a single-event day, or the stacked/expanded
+  /// layout for a day with two or more events.
   @override
   Widget build(BuildContext context) {
     final events = widget.group.events;
@@ -207,12 +225,21 @@ class _UpcomingDayEntryState extends State<_UpcomingDayEntry> {
   }
 }
 
+/// One event's card: a colored date badge, the event name and
+/// course/time subtitle, and either a "Today" tag or a days-until count.
 class _UpcomingEventCard extends StatelessWidget {
+  /// Builds the card for [view].
   const _UpcomingEventCard({required this.view, required this.now});
 
+  /// The event to render, with its course name already resolved.
   final UpcomingEventView view;
+
+  /// Used to compute how many days until the event, and whether it's
+  /// today.
   final DateTime now;
 
+  /// Builds the date badge, the name/subtitle column, and the
+  /// today/days-until marker.
   @override
   Widget build(BuildContext context) {
     final event = view.event;
@@ -225,8 +252,9 @@ class _UpcomingEventCard extends StatelessWidget {
     final subtitleParts = [
       if (view.courseName != null) view.courseName!,
       // Same display format as the Calendar day sheet, Add Event and
-      // Study Reminder — an unparsable stored value falls back to the raw
-      // string, same as there.
+      // Study Reminder (all built on formatEventTimeForDisplay) — an
+      // unparsable stored value falls back to the raw string, same as
+      // there.
       formatStoredTimeForDisplay(event.eventTime),
     ];
 

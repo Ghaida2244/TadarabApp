@@ -31,10 +31,11 @@ import 'widgets/new_student_onboarding_card.dart';
 import 'widgets/today_progress_card.dart';
 import 'widgets/upcoming_section.dart';
 
-/// The Home tab shell: greeting, Today's Progress, Continue/Start,
-/// Upcoming — plus the bottom nav bar that switches to the (not-yet-built)
-/// Courses/Calendar/Profile tabs.
+/// The app's bottom-nav shell: the Home tab (greeting, Today's Progress,
+/// Continue/Start, Upcoming) plus the Courses, Calendar, and Profile tabs,
+/// switched between by [_BottomNav].
 class HomeScreen extends StatefulWidget {
+  /// Builds the shell for the signed-in student [uid].
   const HomeScreen({
     super.key,
     required this.uid,
@@ -46,6 +47,7 @@ class HomeScreen extends StatefulWidget {
     this.onSignOut,
   });
 
+  /// The signed-in student's ID.
   final String uid;
 
   /// Overridable for tests; defaults to the real Firebase-backed service.
@@ -70,21 +72,33 @@ class HomeScreen extends StatefulWidget {
   /// Overridable for tests, so "today"/greeting/streak-row highlighting is deterministic.
   final DateTime? now;
 
-  /// Shown as a "Log out" button on the Profile placeholder — there's
-  /// nowhere else for it to live until a real Profile screen exists.
+  /// Signs the student out. Passed straight through to [ProfileScreen],
+  /// which calls it after its own log-out confirmation dialog.
+  /// `main.dart` owns the `AuthService` and supplies
+  /// `() => authService.signOut()`.
   final VoidCallback? onSignOut;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// Owns the bottom-nav's tab index and the services shared across tabs.
 class _HomeScreenState extends State<HomeScreen> {
+  /// Real service unless [HomeScreen.homeDataService] overrides it.
   late final _dataService = widget.homeDataService ?? HomeDataService();
+
+  /// Real service unless [HomeScreen.coursesService] overrides it.
   late final _coursesService = widget.coursesService ?? CoursesService();
+
+  /// Real builder unless [HomeScreen.flashcardServiceBuilder] overrides
+  /// it.
   late final _flashcardServiceBuilder =
       widget.flashcardServiceBuilder ??
       ({required String uid, required String courseId}) =>
           FlashcardSessionService(uid: uid, courseId: courseId);
+
+  /// Which bottom-nav tab is showing: 0 Home, 1 Courses, 2 Calendar, 3
+  /// Profile.
   int _tabIndex = 0;
 
   /// Bumped whenever the Calendar adds or deletes an event, so the Home tab
@@ -98,8 +112,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// they're first selected.
   final Set<int> _visitedTabs = {0};
 
+  /// [HomeScreen.now] when given, otherwise the real current time.
   DateTime get _now => widget.now ?? DateTime.now();
 
+  /// Switches the bottom nav to [index], marking it visited.
   void _selectTab(int index) {
     setState(() {
       _tabIndex = index;
@@ -111,6 +127,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _lazyTab(int index, Widget Function() child) =>
       _visitedTabs.contains(index) ? child() : const SizedBox.shrink();
 
+  /// Builds the four tabs in an [IndexedStack] (so a tab's state survives
+  /// switching away from it), plus the bottom nav bar.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -162,7 +180,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+/// The Home tab's body: greeting, Today's Progress, Continue/Start, and
+/// Upcoming — or, for a student with zero courses, the onboarding card
+/// instead.
 class _HomeTab extends StatefulWidget {
+  /// Builds the tab for the signed-in student [uid].
   const _HomeTab({
     required this.uid,
     required this.dataService,
@@ -175,11 +197,21 @@ class _HomeTab extends StatefulWidget {
     required this.onOpenCalendarTab,
   });
 
+  /// The signed-in student's ID.
   final String uid;
+
+  /// Source of this tab's Firestore reads.
   final HomeDataService dataService;
+
+  /// Used to check whether a picked course has any material yet.
   final CoursesService coursesService;
+
+  /// Builds the `FlashcardSessionService` for a given course, once the
+  /// student picks one or resumes a flashcard session.
   final FlashcardSessionService Function({required String uid, required String courseId})
   flashcardServiceBuilder;
+
+  /// Used throughout for "today" (greeting, streak row, upcoming window).
   final DateTime now;
 
   /// Whether this is the currently-selected bottom-nav tab. Home lives in a
@@ -209,19 +241,27 @@ class _HomeTab extends StatefulWidget {
   State<_HomeTab> createState() => _HomeTabState();
 }
 
+/// Holds this tab's fetched data as plain `late` futures, not
+/// `late final`: [HomeScreen] keeps every bottom-nav tab alive via
+/// `IndexedStack`, so this State is never disposed/recreated when the
+/// student navigates to a pushed screen (Quiz, Add Course, ...) and back
+/// — a `late final` future computed once at first access would go stale
+/// forever (e.g. completing a quiz and returning would never show the
+/// updated points/streak/Continue-card). The same applies to events
+/// added or deleted on the Calendar tab. [_reload] re-fetches everything
+/// and is called whenever a pushed screen is popped back to Home, this
+/// tab becomes active again, or [_HomeTab.refreshToken] changes.
 class _HomeTabState extends State<_HomeTab> {
-  // Not `late final`: HomeScreen keeps every bottom-nav tab alive via
-  // IndexedStack, so this State is never disposed/recreated when the
-  // student navigates to a pushed screen (Quiz, Add Course, ...) and back
-  // — a `late final` Future computed once at first access would go stale
-  // forever (e.g. completing a quiz and returning would never show the
-  // updated points/streak/Continue-card). The same applies to events
-  // added or deleted on the Calendar tab. _reload() re-fetches everything
-  // and is called whenever a pushed screen is popped back to Home, this
-  // tab becomes active again, or [refreshToken] changes.
+  /// The student's courses, used to tell whether to show onboarding.
   late Future<List<Course>> _courses;
+
+  /// The current week's study counts, for [TodayProgressCard].
   late Future<WeeklyProgress> _weeklyProgress;
+
+  /// The newest unfinished session, for [ContinueOrStartCard].
   late Future<InProgressSession?> _inProgress;
+
+  /// Not-yet-started events in the upcoming window, for [UpcomingSection].
   late Future<List<UpcomingEventView>> _upcoming;
 
   /// Once [_upcoming] resolves, holds a locally re-pruned version of its
@@ -277,6 +317,8 @@ class _HomeTabState extends State<_HomeTab> {
     super.dispose();
   }
 
+  /// Starts every fetch this tab needs, and arms the upcoming-events timer
+  /// once they resolve.
   void _loadAll() {
     _courses = widget.dataService.fetchCourses(widget.uid);
     _weeklyProgress = widget.dataService.fetchWeeklyProgress(
@@ -294,6 +336,7 @@ class _HomeTabState extends State<_HomeTab> {
     upcoming.then(_scheduleUpcomingTimer);
   }
 
+  /// Re-runs [_loadAll] inside `setState`.
   void _reload() => setState(_loadAll);
 
   /// Arms [_upcomingTimer] for [events]' own soonest start, so the card
@@ -336,6 +379,8 @@ class _HomeTabState extends State<_HomeTab> {
   Future<WeeklyProgress> _fetchWeek(DateTime weekStart) =>
       widget.dataService.fetchWeeklyProgress(widget.uid, now: weekStart);
 
+  /// Pushes [AddCourseScreen] and, on a successful create, reloads this
+  /// tab and notifies [_HomeTab.onCourseCreated].
   Future<void> _openAddCourse() async {
     // Only reachable from the zero-courses onboarding card, so the
     // student's current course list is already known to be empty here —
@@ -355,10 +400,13 @@ class _HomeTabState extends State<_HomeTab> {
     }
   }
 
+  /// Pushes [FlashcardSessionsScreen] for [course], reloading this tab
+  /// once it's popped.
   void _openFlashcardSessions(Course course, String? email) {
     // Guards against the rare case where the student doc hasn't loaded yet
     // when this is tapped (FlashcardSessionsScreen needs a real email) —
-    // same defensive-no-op spirit as _resumeSession's inProgress == null arm.
+    // same defensive-no-op spirit as the `inProgress == null` check that
+    // feeds _resumeSession in build() below.
     if (email == null) return;
     Navigator.of(context)
         .push(
@@ -378,6 +426,8 @@ class _HomeTabState extends State<_HomeTab> {
         .then((_) => _reload());
   }
 
+  /// Pushes [QuizSessionsScreen] for [course], reloading this tab once
+  /// it's popped.
   void _openQuizSessions(Course course) {
     Navigator.of(context)
         .push(
@@ -393,6 +443,8 @@ class _HomeTabState extends State<_HomeTab> {
         .then((_) => _reload());
   }
 
+  /// Shows the course picker sheet for [kind], then hands the chosen
+  /// course to [_onCoursePicked].
   void _openCoursePicker(SessionKind kind, {String? email}) {
     showCoursePickerSheet(
       context: context,
@@ -413,7 +465,7 @@ class _HomeTabState extends State<_HomeTab> {
   /// reach a screen Course Detail itself would never let them into. Uses
   /// [CoursesService.fetchMaterials] — the exact same source of truth
   /// Course Detail reads from — fetched fresh at the moment of picking
-  /// rather than any cached count, so the two places can never disagree.
+  /// rather than any cached count, so both places use the same data.
   Future<void> _onCoursePicked(
     SessionKind kind,
     Course course, {
@@ -465,6 +517,9 @@ class _HomeTabState extends State<_HomeTab> {
     }
   }
 
+  /// Resumes [session]: pushes [QuizPlayScreen] directly for a quiz
+  /// (it loads its own session by ID), or hands a flashcard session to
+  /// [_resumeFlashcardSession].
   void _resumeSession(InProgressSession session) {
     if (session.kind == SessionKind.quiz) {
       Navigator.of(context)
@@ -482,10 +537,14 @@ class _HomeTabState extends State<_HomeTab> {
     _resumeFlashcardSession(session);
   }
 
-  // Unlike QuizPlayScreen (which loads its own session by id),
-  // FlashcardFlipDeckScreen takes already-fetched data — it's also used to
-  // start a fresh Retake with in-memory values, so it can't fetch for
-  // itself. Mirrors FlashcardSessionsScreen._resume's same two-step fetch.
+  /// Fetches [info]'s session and cards, then pushes
+  /// [FlashcardFlipDeckScreen] at the stored position. Unlike
+  /// [QuizPlayScreen] (which loads its own session by ID),
+  /// [FlashcardFlipDeckScreen] takes already-fetched data — it's also
+  /// used to start a fresh Retake with in-memory values, so it can't
+  /// fetch for itself. This needs an extra step `FlashcardSessionsScreen`'s
+  /// own resume doesn't: that screen already holds the full session
+  /// object, while [info] only carries the session ID.
   Future<void> _resumeFlashcardSession(InProgressSession info) async {
     final service = widget.flashcardServiceBuilder(
       uid: widget.uid,
@@ -513,12 +572,14 @@ class _HomeTabState extends State<_HomeTab> {
         .then((_) => _reload());
   }
 
+  /// Switches the bottom nav to the real Calendar tab (tab state lives in
+  /// the shell above), rather than pushing a second Calendar over Home.
   void _openCalendarTab() {
-    // Switches the bottom nav to the real Calendar tab (tab state lives in
-    // the shell above), rather than pushing a second Calendar over Home.
     widget.onOpenCalendarTab();
   }
 
+  /// Waits on every fetch in [_loadAll], then builds the greeting and
+  /// either the onboarding card (zero courses) or the full Home layout.
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -558,10 +619,10 @@ class _HomeTabState extends State<_HomeTab> {
             stream: widget.dataService.watchStudent(widget.uid),
             builder: (context, studentSnapshot) {
               final student = studentSnapshot.data;
-              // Frame 1 vs Frames 2/2b: a student with zero courses gets the
-              // onboarding-only layout — no Today's Progress, no streak, no
-              // Upcoming, and no points badge in the greeting. All of that
-              // only makes sense once there's at least one course.
+              // A student with zero courses gets the onboarding-only
+              // layout — no Today's Progress, no streak, no Upcoming, and
+              // no points badge in the greeting. All of that only makes
+              // sense once there's at least one course.
               final hasCourses = courses.isNotEmpty;
 
               return Column(
@@ -620,6 +681,7 @@ class _HomeTabState extends State<_HomeTab> {
   }
 }
 
+/// "Good morning"/"Good afternoon"/"Good evening" for [now]'s hour.
 String _greetingFor(DateTime now) {
   if (now.hour < 12) return 'Good morning';
   if (now.hour < 18) return 'Good afternoon';
@@ -640,17 +702,28 @@ Color _readableOnLight(Color color) {
   return Color.lerp(color, Colors.black, 0.4) ?? color;
 }
 
+/// The "Good morning, Name" row, with the rank/points pill on the right
+/// when [showPointsBadge] is set.
 class _Greeting extends StatelessWidget {
+  /// Builds the greeting for [student] (null while still loading).
   const _Greeting({
     required this.student,
     required this.now,
     required this.showPointsBadge,
   });
 
+  /// The signed-in student, or null while `watchStudent` hasn't emitted
+  /// yet.
   final Student? student;
+
+  /// Used to pick the time-of-day greeting.
   final DateTime now;
+
+  /// Whether to show the rank/points pill. False while the student has
+  /// zero courses.
   final bool showPointsBadge;
 
+  /// Builds the greeting text and, when applicable, the points pill.
   @override
   Widget build(BuildContext context) {
     final name = student?.name ?? '';
@@ -700,8 +773,8 @@ class _Greeting extends StatelessWidget {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    // Same tint style the Ranks screen uses for the
-                    // current rank (rank.color at 12% alpha).
+                    // Same tint the Ranks screen uses for a reached
+                    // rank's icon badge (rank.color at 12% alpha).
                     color: rank.color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(999),
                   ),
@@ -730,12 +803,18 @@ class _Greeting extends StatelessWidget {
   }
 }
 
+/// The navy pill bar with the four tab buttons.
 class _BottomNav extends StatelessWidget {
+  /// Builds the bar, highlighting [currentIndex].
   const _BottomNav({required this.currentIndex, required this.onTap});
 
+  /// The currently selected tab (0-3).
   final int currentIndex;
+
+  /// Called with the tapped tab's index.
   final ValueChanged<int> onTap;
 
+  /// Icon and label for each tab, in display order.
   static const _items = [
     (icon: Icons.home_filled, label: 'Home'),
     (icon: Icons.menu_book, label: 'Courses'),
@@ -743,6 +822,7 @@ class _BottomNav extends StatelessWidget {
     (icon: Icons.person, label: 'Profile'),
   ];
 
+  /// Builds one button per item in [_items].
   @override
   Widget build(BuildContext context) {
     return Container(
