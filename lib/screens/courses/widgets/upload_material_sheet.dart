@@ -9,6 +9,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/app_button.dart';
 import '../../../widgets/dashed_border.dart';
 
+/// Which of the sheet's three layouts is showing.
 enum _Stage { idle, uploading, success }
 
 /// A picked file reduced to just what this sheet needs — decoupled from
@@ -25,6 +26,8 @@ String _extensionOf(String filename) {
   return filename.substring(dot + 1).toLowerCase();
 }
 
+/// Opens the system file picker restricted to PPTX/DOCX/TXT, and reads
+/// the picked file's bytes.
 Future<PickedFile?> _defaultPickFile() async {
   final file = await FilePicker.pickFile(
     type: FileType.custom,
@@ -35,9 +38,10 @@ Future<PickedFile?> _defaultPickFile() async {
 }
 
 /// The "Upload material" bottom sheet, opened from Course Detail's
-/// `+ Upload` button or its empty-state CTA
-/// (courses_material_upload_spec.md §4). Returns `true` if a material was
-/// actually added, so the caller knows to reload.
+/// `+ Upload` button and its empty-state CTA (both call
+/// `course_detail_screen.dart`'s `_openUpload`, which calls this).
+/// Returns `true` if a material was actually added, so the caller knows
+/// to reload.
 Future<bool> showUploadMaterialSheet({
   required BuildContext context,
   required String uid,
@@ -63,7 +67,10 @@ Future<bool> showUploadMaterialSheet({
   return result ?? false;
 }
 
+/// The sheet's body: switches between the idle form, the uploading
+/// progress bar, and the success message.
 class _UploadMaterialSheet extends StatefulWidget {
+  /// Builds the sheet for the course named [courseName].
   const _UploadMaterialSheet({
     required this.uid,
     required this.courseId,
@@ -73,11 +80,22 @@ class _UploadMaterialSheet extends StatefulWidget {
     required this.pickFile,
   });
 
+  /// The signed-in student's ID.
   final String uid;
+
+  /// The course the material is added to.
   final String courseId;
+
+  /// Shown in the success message.
   final String courseName;
+
+  /// Used to upload the file and save the material document.
   final CoursesService coursesService;
+
+  /// The course's current materials, used to reject a duplicate title.
   final List<StudyMaterial> existingMaterials;
+
+  /// Picks a file; a test double in tests, [_defaultPickFile] otherwise.
   final Future<PickedFile?> Function() pickFile;
 
   @override
@@ -85,10 +103,20 @@ class _UploadMaterialSheet extends StatefulWidget {
 }
 
 class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
+  /// Backs the editable material title field.
   final _nameController = TextEditingController();
+
+  /// The file picked so far, or null before anything is picked.
   PickedFile? _picked;
+
+  /// Which layout to show.
   _Stage _stage = _Stage.idle;
+
+  /// The upload's fraction complete, read from
+  /// `CoursesService.uploadMaterial`'s `onProgress`.
   double _progress = 0;
+
+  /// The message shown in the idle layout's error banner.
   String? _errorMessage;
 
   @override
@@ -97,18 +125,26 @@ class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
     super.dispose();
   }
 
+  /// [_picked]'s file extension, or '' before anything is picked.
   String get _extension => _extensionOf(_picked?.name ?? '');
+
+  /// The trimmed material title typed so far.
   String get _name => _nameController.text.trim();
 
+  /// Whether [_name] matches an existing material's title in this course.
   bool get _isDuplicateName =>
       _name.isNotEmpty && isMaterialNameTaken(_name, widget.existingMaterials);
 
+  /// Whether [_picked] is over `kMaxMaterialFileSizeBytes` (10 MB).
   bool get _isTooLarge =>
       _picked != null && _picked!.bytes.length > kMaxMaterialFileSizeBytes;
 
+  /// Whether the form is valid enough to upload.
   bool get _canUpload =>
       _picked != null && _name.isNotEmpty && !_isDuplicateName && !_isTooLarge;
 
+  /// Picks a file through [_UploadMaterialSheet.pickFile] and prefills the
+  /// title field with its name (minus the extension).
   Future<void> _pickFile() async {
     final picked = await widget.pickFile();
     if (picked == null) return;
@@ -123,6 +159,12 @@ class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
     });
   }
 
+  /// Uploads [_picked] through `CoursesService.uploadMaterial`, which also
+  /// extracts the file's text and rejects it (as a [CoursesFailure]) if
+  /// the extraction fails or finds no readable text. On success, shows
+  /// the success layout for 2 seconds, then pops `true`. On failure,
+  /// clears the picked file and name and shows [_errorMessage] on the
+  /// idle layout.
   Future<void> _upload() async {
     final picked = _picked;
     if (!_canUpload || picked == null) return;
@@ -158,6 +200,7 @@ class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
     }
   }
 
+  /// Builds the drag handle, title, and the layout for [_stage].
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -197,6 +240,8 @@ class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
                 errorMessage: _errorMessage,
                 canUpload: _canUpload,
                 onPickFile: _pickFile,
+                // Rebuilds on every keystroke so canUpload/isDuplicateName
+                // stay current; nothing else needs setting.
                 onNameChanged: (_) => setState(() {}),
                 onUpload: _upload,
               ),
@@ -210,7 +255,11 @@ class _UploadMaterialSheetState extends State<_UploadMaterialSheet> {
   }
 }
 
+/// The idle layout: an optional error banner, the "Choose a file" drop
+/// zone, the picked-file card with its editable title, and the Upload
+/// button.
 class _IdleContent extends StatelessWidget {
+  /// Builds the layout.
   const _IdleContent({
     required this.picked,
     required this.nameController,
@@ -223,16 +272,34 @@ class _IdleContent extends StatelessWidget {
     required this.onUpload,
   });
 
+  /// The file picked so far, or null before anything is picked.
   final PickedFile? picked;
+
+  /// Backs the editable title field.
   final TextEditingController nameController;
+
+  /// Whether to show the duplicate-title warning.
   final bool isDuplicateName;
+
+  /// Whether to show the file-too-large warning.
   final bool isTooLarge;
+
+  /// The error banner's message, or null to hide it.
   final String? errorMessage;
+
+  /// Whether the Upload button is enabled.
   final bool canUpload;
+
+  /// Called when the drop zone is tapped.
   final VoidCallback onPickFile;
+
+  /// Called on every title keystroke.
   final ValueChanged<String> onNameChanged;
+
+  /// Called when "Upload" is tapped.
   final VoidCallback onUpload;
 
+  /// Builds the error banner, drop zone, picked-file card, and button.
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -426,11 +493,15 @@ class _IdleContent extends StatelessWidget {
   }
 }
 
+/// The uploading layout: a navy card with a message and a progress bar.
 class _UploadingContent extends StatelessWidget {
+  /// Builds the layout at [progress].
   const _UploadingContent({required this.progress});
 
+  /// Fraction complete, 0 to 1. An indeterminate bar shows while this is 0.
   final double progress;
 
+  /// Builds the message and the progress bar.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -466,11 +537,16 @@ class _UploadingContent extends StatelessWidget {
   }
 }
 
+/// The success layout: a checkmark and a confirmation message, shown for
+/// 2 seconds before the sheet closes itself.
 class _SuccessContent extends StatelessWidget {
+  /// Builds the layout, naming [courseName] in the message.
   const _SuccessContent({required this.courseName});
 
+  /// The course the material was added to.
   final String courseName;
 
+  /// Builds the checkmark icon and the confirmation message.
   @override
   Widget build(BuildContext context) {
     return Container(
