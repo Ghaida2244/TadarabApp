@@ -24,7 +24,7 @@ class Rank {
     required this.tier,
   });
 
-  /// Full rank name as the SRS writes it, e.g. "Beginner Learner".
+  /// Full rank name, e.g. "Beginner Learner".
   final String name;
 
   /// Lowest point total that earns this rank.
