@@ -49,7 +49,7 @@ abstract class Session {
   /// Whether the session has been completed.
   final bool isSessionCompleted;
 
-  /// Difficulty/difficulties requested for this session's generated content.
+  /// The difficulty levels requested for this session's generated content.
   final List<DifficultyLevel> difficultyLevels;
 
   /// Optional custom prompt supplied by the student for generation.
