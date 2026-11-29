@@ -175,8 +175,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 
   /// Confirms, then deletes the whole course through `CoursesService
-  /// .deleteCourse`: its materials (Firestore and Storage) and its
-  /// calendar events (with their reminders), then the course document
+  /// .deleteCourse`: its materials (Firestore and Storage), its calendar
+  /// events (with their reminders), and its quiz and flashcard sessions
+  /// (with their questions or flashcards), then the course document
   /// itself. Pops `true` on success; shows a retryable error on failure.
   Future<void> _confirmDelete() async {
     final confirmed = await showConfirmDialog(

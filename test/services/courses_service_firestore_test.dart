@@ -46,6 +46,16 @@ void main() {
     String uid,
   ) => fs.collection('users').doc(uid).collection('events');
 
+  CollectionReference<Map<String, dynamic>> quizSessionsRef(
+    FirebaseFirestore fs,
+    String uid,
+  ) => fs.collection('users').doc(uid).collection('quizSessions');
+
+  CollectionReference<Map<String, dynamic>> flashcardSessionsRef(
+    FirebaseFirestore fs,
+    String uid,
+  ) => fs.collection('users').doc(uid).collection('flashcardSessions');
+
   Future<void> seedCourse(
     FirebaseFirestore fs,
     String uid,
@@ -74,6 +84,42 @@ void main() {
         courseId: courseId,
       ).toFirestore(),
     );
+    return ref.id;
+  }
+
+  // Seeds a quiz session with [questionCount] question documents. The
+  // session document itself only needs `courseId`: `deleteCourse` never
+  // parses it into a `QuizSession`, only reads its reference.
+  Future<String> seedQuizSession(
+    FirebaseFirestore fs, {
+    required String uid,
+    required String courseId,
+    int questionCount = 0,
+  }) async {
+    final ref = await quizSessionsRef(
+      fs,
+      uid,
+    ).add({'courseId': courseId});
+    for (var i = 0; i < questionCount; i++) {
+      await ref.collection('questions').add({'questionText': 'Q$i'});
+    }
+    return ref.id;
+  }
+
+  // Seeds a flashcard session with [flashcardCount] flashcard documents.
+  Future<String> seedFlashcardSession(
+    FirebaseFirestore fs, {
+    required String uid,
+    required String courseId,
+    int flashcardCount = 0,
+  }) async {
+    final ref = await flashcardSessionsRef(
+      fs,
+      uid,
+    ).add({'courseId': courseId});
+    for (var i = 0; i < flashcardCount; i++) {
+      await ref.collection('flashcards').add({'frontText': 'F$i'});
+    }
     return ref.id;
   }
 
@@ -192,6 +238,165 @@ void main() {
         );
         // The event still exists, so its reminder must still fire.
         expect(reminders.cancelled, isEmpty);
+      },
+    );
+  });
+
+  /// Covers deleteCourse's quiz- and flashcard-session cleanup: a deleted
+  /// course's sessions (and their questions or flashcards) go with it,
+  /// other courses' sessions survive, a course with none still deletes,
+  /// and a failed session delete leaves the course in place.
+  group('deleteCourse sessions', () {
+    test(
+      'deletes the course\'s quiz and flashcard sessions, with their '
+      'questions and flashcards',
+      () async {
+        // Arrange: a course with one quiz session (two questions) and one
+        // flashcard session (two flashcards).
+        await seedCourse(firestore, 'uid-1', 'c1');
+        final quizId = await seedQuizSession(
+          firestore,
+          uid: 'uid-1',
+          courseId: 'c1',
+          questionCount: 2,
+        );
+        final flashcardId = await seedFlashcardSession(
+          firestore,
+          uid: 'uid-1',
+          courseId: 'c1',
+          flashcardCount: 2,
+        );
+
+        // Act.
+        await coursesService.deleteCourse('uid-1', 'c1');
+
+        // Assert: the sessions and their subcollection documents are gone.
+        expect(
+          (await quizSessionsRef(
+            firestore,
+            'uid-1',
+          ).doc(quizId).get()).exists,
+          isFalse,
+        );
+        expect(
+          (await quizSessionsRef(firestore, 'uid-1')
+              .doc(quizId)
+              .collection('questions')
+              .get()).docs,
+          isEmpty,
+        );
+        expect(
+          (await flashcardSessionsRef(
+            firestore,
+            'uid-1',
+          ).doc(flashcardId).get()).exists,
+          isFalse,
+        );
+        expect(
+          (await flashcardSessionsRef(firestore, 'uid-1')
+              .doc(flashcardId)
+              .collection('flashcards')
+              .get()).docs,
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'leaves quiz and flashcard sessions of other courses untouched',
+      () async {
+        // Arrange: two courses, each with its own quiz and flashcard
+        // session.
+        await seedCourse(firestore, 'uid-1', 'c1');
+        await seedCourse(firestore, 'uid-1', 'c2');
+        final otherQuiz = await seedQuizSession(
+          firestore,
+          uid: 'uid-1',
+          courseId: 'c2',
+        );
+        final otherFlashcard = await seedFlashcardSession(
+          firestore,
+          uid: 'uid-1',
+          courseId: 'c2',
+        );
+        await seedQuizSession(firestore, uid: 'uid-1', courseId: 'c1');
+        await seedFlashcardSession(firestore, uid: 'uid-1', courseId: 'c1');
+
+        // Act.
+        await coursesService.deleteCourse('uid-1', 'c1');
+
+        // Assert: c2's sessions are untouched.
+        expect(
+          (await quizSessionsRef(
+            firestore,
+            'uid-1',
+          ).doc(otherQuiz).get()).exists,
+          isTrue,
+        );
+        expect(
+          (await flashcardSessionsRef(
+            firestore,
+            'uid-1',
+          ).doc(otherFlashcard).get()).exists,
+          isTrue,
+        );
+      },
+    );
+
+    test('deletes normally when the course has no sessions', () async {
+      // Arrange: a course with no quiz or flashcard sessions at all.
+      await seedCourse(firestore, 'uid-1', 'c1');
+
+      // Act.
+      await coursesService.deleteCourse('uid-1', 'c1');
+
+      // Assert: the course is still deleted, with nothing left to fail on.
+      expect(
+        (await coursesRef(firestore, 'uid-1').doc('c1').get()).exists,
+        isFalse,
+      );
+    });
+
+    test(
+      'a failure deleting sessions leaves the course and its sessions '
+      'exactly as they were',
+      () async {
+        // Arrange: no calendar events, so the earlier events step commits
+        // no batch of its own — the first batch this failing Firestore
+        // sees is the sessions delete.
+        final failingFirestore = _FailingBatchFirestore();
+        final failingCoursesService = CoursesService(
+          firestore: failingFirestore,
+          calendarService: CalendarService(
+            firestore: failingFirestore,
+            reminderScheduler: reminders,
+          ),
+        );
+        await seedCourse(failingFirestore, 'uid-1', 'c1');
+        final quizId = await seedQuizSession(
+          failingFirestore,
+          uid: 'uid-1',
+          courseId: 'c1',
+        );
+
+        // Act and assert: the delete fails.
+        await expectLater(
+          failingCoursesService.deleteCourse('uid-1', 'c1'),
+          throwsA(isA<CoursesFailure>()),
+        );
+
+        // Assert: the course and its session are both left in place.
+        expect(
+          (await coursesRef(failingFirestore, 'uid-1').doc('c1').get()).exists,
+          isTrue,
+        );
+        expect(
+          (await quizSessionsRef(
+            failingFirestore,
+            'uid-1',
+          ).doc(quizId).get()).exists,
+          isTrue,
+        );
       },
     );
   });

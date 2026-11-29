@@ -34,6 +34,9 @@ const _networkTimeout = Duration(seconds: 15);
 /// the upload can be several MB.
 const _uploadTimeout = Duration(seconds: 60);
 
+/// Largest number of deletes committed in one batch, Firestore's limit.
+const _maxBatchSize = 500;
+
 /// The five preset course colors offered when creating a course.
 const kCoursePresetColors = <String>[
   kDefaultCourseColor, // green
@@ -152,6 +155,15 @@ class CoursesService {
     String courseId,
   ) => _coursesRef(uid).doc(courseId).collection('materials');
 
+  /// The Firestore reference to a student's quiz sessions collection.
+  CollectionReference<Map<String, dynamic>> _quizSessionsRef(String uid) =>
+      _firestore.collection('users').doc(uid).collection('quizSessions');
+
+  /// The Firestore reference to a student's flashcard sessions collection.
+  CollectionReference<Map<String, dynamic>> _flashcardSessionsRef(
+    String uid,
+  ) => _firestore.collection('users').doc(uid).collection('flashcardSessions');
+
   /// Returns every course belonging to a student.
   Future<List<Course>> fetchCourses(String uid) async {
     try {
@@ -258,13 +270,16 @@ class CoursesService {
   }
 
   /// Deletes a course and everything that belongs to it: its calendar
-  /// events (with their reminders), its materials, then the course
+  /// events (with their reminders), its quiz and flashcard sessions (with
+  /// their questions or flashcards), its materials, then the course
   /// document itself.
   ///
   /// Deletes the events first, through
-  /// [CalendarService.deleteEventsForCourse]. If that fails, the course
-  /// and its materials are left untouched, so a course is never left with
-  /// events still pointing at it.
+  /// [CalendarService.deleteEventsForCourse], then the sessions, through
+  /// [_deleteSessionsForCourse]. If either step fails, the course and its
+  /// materials are left in place and the student can retry. A failed
+  /// session delete can leave some sessions already deleted; the retry
+  /// removes the rest.
   Future<void> deleteCourse(String uid, String courseId) async {
     try {
       // Read the course's materials before deleting anything.
@@ -280,6 +295,9 @@ class CoursesService {
         // Stop here if the events could not be deleted.
         throw CoursesFailure(kNetworkFailureMessage);
       }
+
+      // Delete the course's quiz and flashcard sessions next.
+      await _deleteSessionsForCourse(uid, courseId);
 
       // Delete every material document and the course document together.
       final batch = _firestore.batch();
@@ -308,6 +326,53 @@ class CoursesService {
     } on TimeoutException {
       // Taking too long is treated as a network failure too.
       throw CoursesFailure(kNetworkFailureMessage);
+    }
+  }
+
+  /// Deletes every quiz and flashcard session that belongs to
+  /// [courseId], including each session's `questions` or `flashcards`
+  /// subcollection documents. Commits the deletes in batches of at most
+  /// [_maxBatchSize], Firestore's limit per batch. Any Firestore or
+  /// timeout error propagates to [deleteCourse]'s own catch clauses.
+  Future<void> _deleteSessionsForCourse(String uid, String courseId) async {
+    // Find every quiz and flashcard session linked to this course.
+    final quizSnap = await _quizSessionsRef(uid)
+        .where('courseId', isEqualTo: courseId)
+        .get()
+        .timeout(_networkTimeout);
+    final flashcardSnap = await _flashcardSessionsRef(uid)
+        .where('courseId', isEqualTo: courseId)
+        .get()
+        .timeout(_networkTimeout);
+
+    // Collect every document to delete: each session, plus its own
+    // questions or flashcards.
+    final refs = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in quizSnap.docs) {
+      final questions = await doc.reference
+          .collection('questions')
+          .get()
+          .timeout(_networkTimeout);
+      refs.addAll(questions.docs.map((q) => q.reference));
+      refs.add(doc.reference);
+    }
+    for (final doc in flashcardSnap.docs) {
+      final flashcards = await doc.reference
+          .collection('flashcards')
+          .get()
+          .timeout(_networkTimeout);
+      refs.addAll(flashcards.docs.map((f) => f.reference));
+      refs.add(doc.reference);
+    }
+
+    // Delete the collected documents in batches of at most _maxBatchSize.
+    for (var start = 0; start < refs.length; start += _maxBatchSize) {
+      final chunk = refs.skip(start).take(_maxBatchSize);
+      final batch = _firestore.batch();
+      for (final ref in chunk) {
+        batch.delete(ref);
+      }
+      await batch.commit().timeout(_networkTimeout);
     }
   }
 
