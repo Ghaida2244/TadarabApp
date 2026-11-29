@@ -271,7 +271,7 @@ class CalendarService {
       return _savedColorsFrom(data);
     }
 
-    // Build a starting list from her recent standalone-event colors.
+    // Build a starting list from the student's recent standalone-event colors.
     final seeded = await standaloneEventColorsMostRecentFirst(
       uid,
       limit: _kMaxSavedEventColors,
