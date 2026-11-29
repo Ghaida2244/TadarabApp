@@ -12,6 +12,7 @@ import '../calendar_styles.dart';
 /// the year in year view — and, in month view only, the "Back to today"
 /// pill whenever the student has navigated away from the current month.
 class CalendarHeader extends StatelessWidget {
+  /// Builds the header for [month], in month or year view.
   const CalendarHeader({
     super.key,
     required this.month,
@@ -33,12 +34,23 @@ class CalendarHeader extends StatelessWidget {
   /// Whether the viewed month differs from the month containing "today".
   final bool showBackToToday;
 
+  /// Called when the left chevron is tapped (previous month or year).
   final VoidCallback onPrevious;
+
+  /// Called when the right chevron is tapped (next month or year).
   final VoidCallback onNext;
+
+  /// Called when the month/year-view toggle is tapped.
   final VoidCallback onToggleView;
+
+  /// Called when "Back to today" is tapped.
   final VoidCallback onBackToToday;
+
+  /// Called when "Add Event" is tapped.
   final VoidCallback onAddEvent;
 
+  /// Builds the title row, then the arrows/month-or-year row, then (when
+  /// applicable) the "Back to today" pill.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -55,9 +67,8 @@ class CalendarHeader extends StatelessWidget {
             const SizedBox(height: 18),
             Row(
               children: [
-                // Flexible so the title yields to the two fixed-width
-                // actions rather than overflowing the row at phone widths;
-                // the handoff's CSS shrinks it the same way.
+                // Expanded so the title yields to the two fixed-width
+                // actions rather than overflowing the row at phone widths.
                 Expanded(
                   child: Text(
                     'Calendar',
@@ -100,8 +111,7 @@ class CalendarHeader extends StatelessWidget {
                 ),
               ],
             ),
-            // Month view only: the handoff nests this inside its monthMode
-            // branch, so the year view never offers it.
+            // Month view only: the year view never offers it.
             if (!isYearView && showBackToToday) ...[
               const SizedBox(height: 16),
               _BackToTodayPill(onTap: onBackToToday),
@@ -117,11 +127,16 @@ class CalendarHeader extends StatelessWidget {
 /// while the year view is active, and its glyph flips between a grid of
 /// squares (go to year) and a calendar page (come back to the month).
 class _ViewToggleButton extends StatelessWidget {
+  /// Builds the button, showing [isYearView]'s opposite action.
   const _ViewToggleButton({required this.isYearView, required this.onTap});
 
+  /// Whether the year view is currently showing.
   final bool isYearView;
+
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the circle and its grid/calendar glyph.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -151,12 +166,15 @@ class _ViewToggleButton extends StatelessWidget {
   }
 }
 
-/// The red "+ Add Event" pill, with the design's hard red drop shadow.
+/// The red "+ Add Event" pill, with a hard red drop shadow.
 class _AddEventButton extends StatelessWidget {
+  /// Builds the pill.
   const _AddEventButton({required this.onTap});
 
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the icon and label inside the red pill.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -190,16 +208,23 @@ class _AddEventButton extends StatelessWidget {
 
 /// A 36px translucent circle holding a chevron.
 class _HeaderArrow extends StatelessWidget {
+  /// Builds the arrow for [icon].
   const _HeaderArrow({
     required this.icon,
     required this.semanticLabel,
     required this.onTap,
   });
 
+  /// The chevron glyph to show.
   final IconData icon;
+
+  /// The label read by screen readers, e.g. "Previous month".
   final String semanticLabel;
+
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the translucent circle and its chevron.
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -223,13 +248,16 @@ class _HeaderArrow extends StatelessWidget {
   }
 }
 
-/// "Back to today" — a bordered pill centred under the month row, shown
+/// "Back to today" — a bordered pill centered under the month row, shown
 /// only while the viewed month isn't the current one.
 class _BackToTodayPill extends StatelessWidget {
+  /// Builds the pill.
   const _BackToTodayPill({required this.onTap});
 
+  /// Called when tapped.
   final VoidCallback onTap;
 
+  /// Builds the icon and label inside the bordered pill.
   @override
   Widget build(BuildContext context) {
     return GestureDetector(

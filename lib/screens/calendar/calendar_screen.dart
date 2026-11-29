@@ -18,12 +18,13 @@ import 'widgets/delete_event_dialog.dart';
 import 'widgets/month_grid.dart';
 import 'widgets/year_grid.dart';
 
-/// The Calendar tab: a month grid of the student's events with a colour dot
-/// per event, a year overview, month navigation, and a day-details sheet for
-/// deleting.
+/// The Calendar tab: a month grid of the student's events with a color
+/// dot per event, a year overview, month navigation, and a day-details
+/// sheet for deleting.
 ///
-/// Deliberately grid-only — the Upcoming Events list belongs on Home.
+/// Grid-only — the Upcoming Events list lives on Home instead.
 class CalendarScreen extends StatefulWidget {
+  /// Builds the tab for the signed-in student [uid].
   const CalendarScreen({
     super.key,
     required this.uid,
@@ -35,18 +36,17 @@ class CalendarScreen extends StatefulWidget {
     this.onEventsChanged,
   });
 
+  /// The signed-in student's ID.
   final String uid;
 
-  /// Whether this is the currently-selected bottom-nav tab. Home keeps this
-  /// screen alive in a persistent `IndexedStack`, so its State survives tab
-  /// switches — without reloading [_courses] on becoming active again, a
-  /// course created, renamed, or deleted on the Courses tab would stay
-  /// invisible here: missing from (or lingering in) Add Event's course
-  /// dropdown, its colour exclusion and random default colour, and the day
-  /// sheet's course names — all of which read from the same [_courses] —
-  /// until Calendar happened to be torn down and rebuilt. Mirrors the exact
-  /// pattern the Courses tab's own screen already uses for the same
-  /// problem.
+  /// Whether this is the currently-selected bottom-nav tab. Home keeps
+  /// this screen alive in a persistent `IndexedStack`, so its State
+  /// survives tab switches. Reloading `_courses` on becoming active
+  /// again catches a course created, renamed, or deleted on the Courses
+  /// tab — otherwise it would stay stale here: missing from (or
+  /// lingering in) Add Event's course dropdown and color exclusion, and
+  /// the day sheet's course names. Mirrors the same pattern
+  /// `CoursesListScreen` uses for the same problem.
   final bool active;
 
   /// Overridable for tests; defaults to the real Firestore-backed services.
@@ -58,19 +58,18 @@ class CalendarScreen extends StatefulWidget {
   /// with a readable message instead of throwing raw.
   final CoursesService? coursesService;
 
-  /// Retained because the navigation shell passes it in. No longer used:
-  /// courses now come from [coursesService], which is the Courses feature's
-  /// own source of truth. Removing the parameter would mean editing
-  /// `home_screen.dart`, a shared file frozen after Phase B.
+  /// Retained because `home_screen.dart` passes it in. No longer used:
+  /// courses now come from [coursesService], which is the Courses
+  /// feature's own source of truth.
   final HomeDataService? homeDataService;
 
   /// Overridable for tests, so the today marker and the initially shown
   /// month are deterministic.
   final DateTime? now;
 
-  /// Called after an event is added or deleted, so Home's Upcoming section
-  /// can re-read rather than showing a stale list when the student switches
-  /// back to that tab.
+  /// Called after an event is added or deleted. `home_screen.dart` wires
+  /// this to bump its own refresh token, prompting the Home tab to
+  /// re-read its Upcoming section instead of showing a stale list.
   final VoidCallback? onEventsChanged;
 
   @override
@@ -78,12 +77,19 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
+  /// Real service unless [CalendarScreen.calendarService] overrides it.
   late final CalendarService _calendarService =
       widget.calendarService ?? CalendarService();
+
+  /// Real service unless [CalendarScreen.coursesService] overrides it.
   late final CoursesService _coursesService =
       widget.coursesService ?? CoursesService();
 
+  /// The first day of the month currently shown, in month view. Also
+  /// used to derive the year shown in year view.
   late DateTime _month = firstOfMonth(_now);
+
+  /// Whether the year view is showing, instead of the month grid.
   bool _yearView = false;
 
   /// Bumped to force the StreamBuilder to resubscribe after a retry.
@@ -93,6 +99,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   /// Add Event dropdown. Empty when the fetch failed — see [_loadCourses].
   List<Course> _courses = const [];
 
+  /// [CalendarScreen.now] when given, otherwise the real current time.
   DateTime get _now => widget.now ?? DateTime.now();
 
   @override
@@ -110,10 +117,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     if (widget.active && !oldWidget.active) _loadCourses();
   }
 
-  /// Course names are enrichment, not the screen's subject: a failure here
-  /// leaves [_courses] empty so rows simply omit the course line, rather
-  /// than blocking events that loaded perfectly well. The events themselves
-  /// keep the full error-and-retry treatment below.
+  /// Course names are enrichment, not the screen's subject: a failure
+  /// here leaves [_courses] empty, and rows simply omit the course line
+  /// rather than blocking events that loaded perfectly well. The events
+  /// themselves keep the full error-and-retry treatment below.
   Future<void> _loadCourses() async {
     try {
       final courses = await _coursesService.fetchCourses(widget.uid);
@@ -130,6 +137,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     for (final course in _courses) course.courseId: course,
   };
 
+  /// Moves [_month] by [delta] months, or by [delta] years while the
+  /// year view is showing.
   void _step(int delta) {
     setState(() {
       _month = _yearView
@@ -138,8 +147,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
+  /// Switches between the month grid and the year view.
   void _toggleView() => setState(() => _yearView = !_yearView);
 
+  /// Returns to the current month, in month view.
   void _backToToday() {
     setState(() {
       _month = firstOfMonth(_now);
@@ -147,6 +158,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
+  /// Switches to month view, showing [month] of the year currently open
+  /// in the year view.
   void _openMonthFromYear(int month) {
     setState(() {
       _month = DateTime(_month.year, month, 1);
@@ -154,6 +167,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
+  /// Pushes [AddEventScreen] for the student's courses, then calls
+  /// [CalendarScreen.onEventsChanged] if an event was actually saved.
   Future<void> _openAddEvent() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -168,6 +183,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     if (saved == true) widget.onEventsChanged?.call();
   }
 
+  /// Opens [DayEventsSheet] for [day], capped at 62% of the screen
+  /// height. A no-op when [events] is empty — only a day that already
+  /// has events is tappable on the grid, but this guards the call site
+  /// directly too.
   Future<void> _openDay(DateTime day, List<CalendarEvent> events) async {
     if (events.isEmpty) return;
     await showModalBottomSheet<void>(
@@ -175,7 +194,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.navy.withValues(alpha: 0.5),
       isScrollControlled: true,
-      // The handoff caps the sheet at 62% of the screen.
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.62,
       ),
@@ -189,6 +207,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  /// Confirms through [showDeleteEventDialog], then deletes [event]
+  /// through `CalendarService.deleteEvent` (which also cancels its
+  /// reminder). Closes the sheet on success and calls
+  /// [CalendarScreen.onEventsChanged]; shows a snackbar on failure and
+  /// leaves the sheet open.
   Future<void> _confirmDelete(
     BuildContext sheetContext,
     CalendarEvent event,
@@ -198,7 +221,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     try {
       await _calendarService.deleteEvent(widget.uid, event.eventId);
-      // Close the sheet so the student sees the updated grid underneath
+      // Close the sheet: the student sees the updated grid underneath,
       // rather than a list still showing the event they just deleted.
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       widget.onEventsChanged?.call();
@@ -216,6 +239,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
+  /// Builds the header, then a [StreamBuilder] showing the loading,
+  /// error, year, or month layout for the currently viewed period.
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -283,9 +308,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                       _openDay(day, grouped[day] ?? const []),
                                 ),
                               ),
-                              // Not in the handoff, whose empty-month branch
-                              // renders nothing — kept so a blank month doesn't
-                              // read as a failed load.
+                              // Kept so a blank month doesn't read as a
+                              // failed load.
                               if (events.isEmpty) ...[
                                 const SizedBox(height: 14),
                                 Text(
@@ -308,12 +332,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 }
 
+/// Shown when the events stream errors out: a message and a retry link.
 class _CalendarError extends StatelessWidget {
+  /// Builds the error state.
   const _CalendarError({required this.message, required this.onRetry});
 
+  /// The message to show in the error banner's body.
   final String message;
+
+  /// Called when "Retry" is tapped.
   final VoidCallback onRetry;
 
+  /// Builds the error banner and the retry link below it.
   @override
   Widget build(BuildContext context) {
     return Center(
